@@ -59,22 +59,26 @@ function publicLlms() {
   return listLlms().map(({ id, provider, model }) => ({ id, provider, model }));
 }
 
+function postCompletion(llm, body, timeoutMs) {
+  return fetch(`${llm.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(llm.apiKey && { Authorization: `Bearer ${llm.apiKey}` }),
+    },
+    body: JSON.stringify({ model: llm.model, ...body }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+}
+
 // timeoutMs: overrides LLM_TIMEOUT_MS for this call.
 async function chat(messages, llmId, timeoutMs) {
   const llm = findLlm(llmId);
 
   let res;
   try {
-    res = await fetch(`${llm.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(llm.apiKey && { Authorization: `Bearer ${llm.apiKey}` }),
-      },
-      body: JSON.stringify({ model: llm.model, messages, temperature: 0.8 }),
-      // Local models can be slow on first load.
-      signal: AbortSignal.timeout(timeoutMs || Number(process.env.LLM_TIMEOUT_MS) || 120000),
-    });
+    // Local models can be slow on first load.
+    res = await postCompletion(llm, { messages, temperature: 0.8 }, timeoutMs || Number(process.env.LLM_TIMEOUT_MS) || 120000);
   } catch (err) {
     throw httpError(502, `Cannot reach ${llm.id}: ${err.message}`);
   }
@@ -105,4 +109,44 @@ async function chatJson(messages, llmId, parse, onOutput) {
   throw lastError;
 }
 
-module.exports = { chat, chatJson, httpError, publicLlms, referenceLimit, translateLlmId };
+// Groups an HTTP status into a cause the page can explain: the fix differs (key, model name, quota, wait).
+function failureKind(status) {
+  if (status === 401 || status === 403) return 'auth';
+  if (status === 404) return 'notFound';
+  if (status === 429) return 'quota';
+  if (status >= 500) return 'busy';
+  return 'error';
+}
+
+// One tiny request to see whether a model answers at all. A failure is the result, not an error, so the page can
+// show every model's state side by side; only a missing or unknown model id throws (400 / 503 like chat()).
+// Resolves to { id, ok, kind, ms, status?, error? }.
+async function testLlm(llmId) {
+  if (!llmId) throw httpError(400, 'llm is required');
+  const llm = findLlm(llmId);
+  const started = Date.now();
+  const result = (fields) => ({ id: llm.id, ...fields, ms: Date.now() - started });
+  // Shorter than LLM_TIMEOUT_MS: a model that needs minutes to say "OK" is worth reporting as unusable.
+  const timeoutMs = Number(process.env.LLM_TEST_TIMEOUT_MS) || 30000;
+
+  let res;
+  try {
+    // Thinking models may spend the whole token budget before answering; a 200 is all this checks.
+    res = await postCompletion(llm, { messages: [{ role: 'user', content: 'Reply with OK.' }], max_tokens: 16 }, timeoutMs);
+  } catch (err) {
+    if (err.name === 'TimeoutError') return result({ ok: false, kind: 'timeout', error: `No answer within ${timeoutMs} ms` });
+    return result({ ok: false, kind: 'network', error: [err.message, err.cause?.code].filter(Boolean).join(': ') });
+  }
+
+  const text = await res.text();
+  if (!res.ok) return result({ ok: false, kind: failureKind(res.status), status: res.status, error: text.slice(0, 300) });
+  try {
+    if (!Array.isArray(JSON.parse(text).choices)) throw new Error('no choices');
+  } catch {
+    // A 200 that isn't a chat completion usually means BASE_URL points at a web page rather than the API.
+    return result({ ok: false, kind: 'badResponse', status: res.status, error: text.slice(0, 300) });
+  }
+  return result({ ok: true, kind: 'ok' });
+}
+
+module.exports = { chat, chatJson, httpError, publicLlms, referenceLimit, testLlm, translateLlmId };

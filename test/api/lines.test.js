@@ -58,3 +58,26 @@ test('reserved speakers Background and Narrator can be used without being charac
   const cast = app.readData().works[0].characters.map((c) => c.name);
   assert.ok(!cast.includes('Background') && !cast.includes('Narrator'));
 });
+
+test('POST /api/lines with anchor + position inserts right after (1) or before (-1) a line of the same scene', async () => {
+  const after = await app.api('POST', '/api/lines', { sceneId: 'S001', speaker: 'Sam', en: 'After L001', anchor: 'L001', position: 1 });
+  assert.equal(after.status, 201);
+  const before = await app.api('POST', '/api/lines', { sceneId: 'S001', speaker: 'Sam', en: 'Before L001', anchor: 'L001', position: -1 });
+  assert.equal(before.status, 201);
+  const ids = app.readData().lines.filter((l) => l.sceneId === 'S001').map((l) => l.id);
+  const at = ids.indexOf('L001');
+  assert.equal(ids[at - 1], before.body.id);
+  assert.equal(ids[at + 1], after.body.id);
+});
+
+test('POST /api/lines rejects an anchor from another scene, an unknown anchor or a bad position, and saves nothing', async () => {
+  const count = app.readData().lines.length;
+  const line = { sceneId: 'S001', speaker: 'Sam', en: 'Hi' };
+  const other = await app.api('POST', '/api/lines', { ...line, anchor: 'L003', position: 1 });
+  assert.equal(other.status, 400);
+  assert.match(other.body.error, /L003/);
+  assert.equal((await app.api('POST', '/api/lines', { ...line, anchor: 'L999', position: 1 })).status, 400);
+  assert.equal((await app.api('POST', '/api/lines', { ...line, anchor: 'L001', position: 2 })).status, 400);
+  assert.equal((await app.api('POST', '/api/lines', { ...line, anchor: 'L001' })).status, 400);
+  assert.equal(app.readData().lines.length, count);
+});

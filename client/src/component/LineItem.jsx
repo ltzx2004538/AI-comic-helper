@@ -14,9 +14,10 @@ const COPIED_MS = 1500;
 // refineProps: { styles, onRefine, onTranslate }: the first two go to RefineDialog, onTranslate to TranslateDialog.
 // cnNames: { [character name]: Chinese name }, shown before the Chinese text.
 // dragHandleProps: pointer and key handlers for the reorder handle (from LineList); dragClass: the row's drag state class.
+// flashIds: lines just changed from the story chat, highlighted for a moment.
 // batch: { ids, onToggle(id) } while picking lines for batch translation: a toggle comes first and the row's own buttons
 // are disabled; null otherwise.
-export default function LineItem({ line, speakerProps, cnNames, refineProps, batch, dragHandleProps, dragClass, onUpdate, onDelete }) {
+export default function LineItem({ line, speakerProps, cnNames, refineProps, flashIds, batch, dragHandleProps, dragClass, onUpdate, onDelete }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState('view'); // view | edit | confirm | refine | translate
   const [speaker, setSpeaker] = useState(line.speaker);
@@ -193,6 +194,7 @@ export default function LineItem({ line, speakerProps, cnNames, refineProps, bat
   if (picking) lineClass += ' picking';
   else if (mode === 'confirm') lineClass += ' confirming';
   if (dragClass) lineClass += ` ${dragClass}`;
+  if (flashIds?.includes(line.id)) lineClass += ' flash';
 
   return (
     <li className={lineClass} data-line-id={line.id}>

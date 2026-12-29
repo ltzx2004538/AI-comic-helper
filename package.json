@@ -8,6 +8,7 @@
     "server": "node server.js",
     "server:watch": "node --watch server.js",
     "dev": "vite",
+    "clean-images": "node --env-file=.env server/aiImageClean.js",
     "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"test/api/*.test.js\" \"test/client/*.test.mjs\""
   },
   "dependencies": {

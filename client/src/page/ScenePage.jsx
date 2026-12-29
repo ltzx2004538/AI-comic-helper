@@ -45,9 +45,12 @@ import {
 } from '../service/cast.js';
 import {
   CHAT_LLM_STORAGE_KEY,
+  characterTarget,
   chatErrorCode,
   chatLlmId,
   chatStorageKey,
+  editedCharacter,
+  insertTarget,
   markAdded,
   markCharactersAdded,
   messagesToSend,
@@ -55,13 +58,15 @@ import {
   replaceTarget,
   replacedLine,
 } from '../service/chat.js';
-import { applyLineOrder, pickedForTranslation, replaceSceneLines } from '../service/lines.js';
+import { applyLineOrder, insertLine, pickedForTranslation, replaceSceneLines } from '../service/lines.js';
 import { sceneIdFromParam, workPath } from '../service/routes.js';
 import { readStorage, writeStorage } from '../service/storage.js';
 import { toggleSelected } from '../service/trash.js';
 import { useTranslation } from '../translation/index.jsx';
 
 const LLM_STORAGE_KEY = 'dialogue-board.llm';
+// How long lines changed from the story chat stay highlighted, so the eye finds them after the scroll.
+const FLASH_MS = 2000;
 
 export default function ScenePage() {
   const { t } = useTranslation();
@@ -74,6 +79,10 @@ export default function ScenePage() {
   // The bin dialog's deleted lines; null while they load.
   const [trashItems, setTrashItems] = useState(null);
   const [showTrash, setShowTrash] = useState(false);
+  const [flashIds, setFlashIds] = useState([]);
+  const flashTimer = useRef(null);
+
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
   const [showPredict, setShowPredict] = useState(false);
   // Line IDs picked for batch translation; null when not picking.
   const [batchIds, setBatchIds] = useState(null);
@@ -366,38 +375,68 @@ export default function ScenePage() {
     sendChat(chatMessages[index].content, chatMessages.filter((_, i) => i !== index));
   }
 
-  // A suggestion with the ID of a script line replaces that line (same ID, same place); the others go to the end of the
-  // scene one by one, like predicted lines, so they keep their order.
+  // A suggestion with the ID of a script line replaces that line (same ID, same place); one with an anchor is inserted
+  // next to that line (insertTarget); the others go to the end of the scene one by one, like predicted lines, so they
+  // keep their order. The message and the scene's lines are tracked here too, since each step depends on the last.
   async function addChatLines(messageIndex, lineIndexes) {
-    const message = chatMessages[messageIndex];
+    let message = chatMessages[messageIndex];
+    let current = sceneLines;
+    const touched = [];
     setChatError('');
     try {
       for (const index of lineIndexes) {
         const { speaker, cn, en } = message.lines[index];
-        const target = replaceTarget(message.lines[index], sceneLines);
+        const target = replaceTarget(message.lines[index], current);
+        let lineId;
         if (target) {
           const updated = await updateLine(target.id, replacedLine(message.lines[index], target));
           setLines((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+          current = current.map((l) => (l.id === updated.id ? updated : l));
+          lineId = updated.id;
         } else {
-          const created = await createLine({ speaker, cn, en, sceneId });
-          setLines((prev) => [...prev, created]);
+          const at = insertTarget(message, index, current) || {};
+          const created = await createLine({ speaker, cn, en, sceneId, ...at });
+          setLines((prev) => insertLine(prev, created, at.anchor, at.position));
+          current = insertLine(current, created, at.anchor, at.position);
+          lineId = created.id;
         }
-        updateChat((prev) => markAdded(prev, messageIndex, [index]));
+        touched.push(lineId);
+        message = markAdded([message], 0, [index], lineId)[0];
+        updateChat((prev) => markAdded(prev, messageIndex, [index], lineId));
       }
-      requestAnimationFrame(() => listEnd.current?.scrollIntoView({ behavior: 'smooth' }));
     } catch (err) {
       setChatError(err.message);
+    } finally {
+      if (touched.length) flashLines(touched);
     }
   }
 
-  // Suggested characters join this scene's cast, and the work's character list as new characters, one by one in order.
+  // A replaced line can be anywhere in a long scene: bring the first changed line to the middle of the window and
+  // highlight every changed one for a moment.
+  function flashLines(ids) {
+    setFlashIds(ids);
+    clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(clearFlash, FLASH_MS);
+    requestAnimationFrame(() => {
+      document.querySelector(`li.line[data-line-id="${ids[0]}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }
+
+  function clearFlash() {
+    setFlashIds([]);
+  }
+
+  // A suggestion naming a cast character by id edits that character in the work (every scene sees it); the others join
+  // this scene's cast, and the work's character list as new characters, one by one in order.
   async function addChatCharacters(messageIndex, characterIndexes) {
     const message = chatMessages[messageIndex];
     setChatError('');
     try {
       for (const index of characterIndexes) {
         const { name, cnName, personality } = message.characters[index];
-        await addCharacter({ name, cnName, personality });
+        const target = characterTarget(message.characters[index], characters);
+        if (target) await characterHandlers.onUpdate(target.name, editedCharacter(message.characters[index], target));
+        else await addCharacter({ name, cnName, personality });
         updateChat((prev) => markCharactersAdded(prev, messageIndex, [index]));
       }
     } catch (err) {
@@ -519,7 +558,7 @@ export default function ScenePage() {
 
   let batch = null;
   if (batchIds) batch = { ids: batchIds, onToggle: toggleBatchLine };
-  const lineProps = { speakerProps, cnNames, refineProps, batch, onUpdate: handleUpdate, onDelete: handleDelete };
+  const lineProps = { speakerProps, cnNames, refineProps, flashIds, batch, onUpdate: handleUpdate, onDelete: handleDelete };
 
   let backLink = <Link to="/" className="back-link">{t('work.back')}</Link>;
   if (work) backLink = <Link to={workPath(work.id)} className="back-link">{t('scene.back', { work: work.name })}</Link>;
@@ -590,6 +629,7 @@ export default function ScenePage() {
         disabled={!llms.length}
         cnNames={cnNames}
         sceneLines={sceneLines}
+        cast={characters}
         llmProps={chatLlmProps}
         onSend={sendChat}
         onRetry={retryChat}

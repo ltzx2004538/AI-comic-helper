@@ -16,7 +16,8 @@ function freePort() {
     probe.on('error', reject);
     probe.listen(0, '127.0.0.1', () => {
       const { port } = probe.address();
-      probe.close(() => resolve(port));
+      // fetch refuses a few ports (6000, 6666 …) whatever listens there.
+      probe.close(() => fetch(`http://127.0.0.1:${port}`).then(() => resolve(port), (err) => resolve(err.cause?.message === 'bad port' ? freePort() : port)));
     });
   });
 }

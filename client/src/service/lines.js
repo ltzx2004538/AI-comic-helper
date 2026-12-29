@@ -33,6 +33,15 @@ export function replaceSceneLines(lines, sceneId, sceneLines) {
   return [...others.slice(0, at), ...sceneLines, ...others.slice(at)];
 }
 
+// Same rule as POST /api/lines: a new line goes right after (position 1) or right before (-1) the anchor line, or at
+// the end when there is no anchor (or it is not loaded).
+export function insertLine(lines, created, anchor, position) {
+  const index = lines.findIndex((l) => l.id === anchor);
+  if (!anchor || index === -1) return [...lines, created];
+  const at = position === 1 ? index + 1 : index;
+  return [...lines.slice(0, at), created, ...lines.slice(at)];
+}
+
 // Same rule as the server: the scene's lines swap places among themselves, other scenes' lines stay put.
 export function applyLineOrder(lines, sceneId, ids) {
   return applyGroupOrder(lines, (l) => l.sceneId === sceneId, ids);

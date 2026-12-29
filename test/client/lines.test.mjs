@@ -1,7 +1,7 @@
 // client/src/service/lines.js: composer language split and the reorder rule shared with the server.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyLineOrder, pickedForTranslation, replaceSceneLines, splitByLanguage, translationTarget } from '../../client/src/service/lines.js';
+import { applyLineOrder, insertLine, pickedForTranslation, replaceSceneLines, splitByLanguage, translationTarget } from '../../client/src/service/lines.js';
 
 test('translationTarget: only a line with exactly one language can be translated', () => {
   assert.equal(translationTarget({ cn: '路上有点事。', en: '' }), 'en');
@@ -63,4 +63,14 @@ test('replaceSceneLines puts a restored scene in place of its old lines; other s
   // A scene whose lines were all in the bin.
   const empty = replaceSceneLines([{ id: 'L003', sceneId: 'S002' }], 'S001', [{ id: 'L001', sceneId: 'S001' }]);
   assert.deepEqual(empty.map((l) => l.id), ['L003', 'L001']);
+});
+
+test('insertLine puts a new line after (1) or before (-1) its anchor, or at the end without one', () => {
+  const all = [{ id: 'L001' }, { id: 'L002' }];
+  const created = { id: 'L009' };
+  assert.deepEqual(insertLine(all, created, 'L001', 1).map((l) => l.id), ['L001', 'L009', 'L002']);
+  assert.deepEqual(insertLine(all, created, 'L001', -1).map((l) => l.id), ['L009', 'L001', 'L002']);
+  assert.deepEqual(insertLine(all, created).map((l) => l.id), ['L001', 'L002', 'L009']);
+  assert.deepEqual(insertLine(all, created, 'L404', 1).map((l) => l.id), ['L001', 'L002', 'L009']);
+  assert.equal(all.length, 2);
 });

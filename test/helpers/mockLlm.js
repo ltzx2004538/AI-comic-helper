@@ -52,6 +52,15 @@ function readJson(req) {
   });
 }
 
+// fetch refuses a few ports (6000, 6666 …) whatever listens there, so the system's choice is not always usable.
+async function listen(server) {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const refused = await fetch(`http://127.0.0.1:${server.address().port}/`).then(() => false, (err) => err.cause?.message === 'bad port');
+  if (!refused) return;
+  await new Promise((resolve) => server.close(resolve));
+  await listen(server);
+}
+
 // pages: { '/path': { type, body, status? } } served as reference pages.
 async function startMockLlm() {
   const requests = [];
@@ -70,6 +79,10 @@ async function startMockLlm() {
         res.writeHead(next.status, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: { message: next.message || 'mock error' } }));
       }
+      if (next?.raw !== undefined) {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        return res.end(next.raw);
+      }
       const content = next?.content ?? autoReply(system, body.messages.at(-1)?.content);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] }));
@@ -83,14 +96,15 @@ async function startMockLlm() {
     res.end('not found');
   });
 
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await listen(server);
   const url = `http://127.0.0.1:${server.address().port}`;
 
   return {
     url,
     requests,
     pages,
-    // reply: { content } for an exact model answer, or { status, message } for an HTTP error; delayMs answers late.
+    // reply: { content } for an exact model answer, { status, message } for an HTTP error, or { raw } for a 200 whose
+    // body is not a chat completion (a web page); delayMs answers late.
     queueReply(reply) {
       queue.push(reply);
     },

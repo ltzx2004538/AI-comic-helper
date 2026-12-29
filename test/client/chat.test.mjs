@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   CHAT_LLM_STORAGE_KEY,
+  characterTarget,
   chatErrorCode,
   chatLlmId,
   chatStorageKey,
+  editedCharacter,
+  insertTarget,
   markAdded,
   markCharactersAdded,
   messagesToSend,
@@ -211,4 +214,75 @@ test('replacedLine keeps the old text for a language the model left empty', () =
     cn: '新',
     en: 'New',
   });
+});
+
+test('a suggested character with an id edits that cast character; it keeps the id when stored and sent back', () => {
+  const cast = [
+    { name: 'Sam', cnName: '萨姆', personality: '急躁', source: 'Sam: Late again.', useSource: false },
+    { name: 'Alex', cnName: '', personality: '', source: '', useSource: true },
+  ];
+  const edit = { id: 'Sam', name: 'Sam', cnName: '山姆', personality: '' };
+  const fresh = { name: 'Robber A', cnName: '劫匪A', personality: '凶狠' };
+  assert.equal(characterTarget(edit, cast), cast[0]);
+  assert.equal(characterTarget(fresh, cast), null);
+  // Gone from the cast since the reply came: not an edit any more.
+  assert.equal(characterTarget({ ...edit, id: 'Gone' }, cast), null);
+  // Saving replaces the whole character, so source and useSource are carried over; an empty field keeps the old text.
+  assert.deepEqual(editedCharacter(edit, cast[0]), {
+    name: 'Sam',
+    cnName: '山姆',
+    personality: '急躁',
+    source: 'Sam: Late again.',
+    useSource: false,
+  });
+
+  const stored = parseStoredChat(
+    JSON.stringify([{ role: 'assistant', content: 'x', characters: [edit, fresh, { ...fresh, id: 3 }], addedCharacters: [] }])
+  );
+  assert.deepEqual(stored[0].characters, [edit, fresh]);
+  const [sent] = messagesToSend(stored);
+  assert.equal(sent.content, `x\n<characters>\n${JSON.stringify([{ id: 'Sam', name: 'Sam', cnName: '山姆', personality: '' }, fresh])}\n</characters>`);
+});
+
+const inserts = [
+  { anchor: 'L002', position: 1, speaker: 'Alex', cn: '一', en: 'One' },
+  { anchor: 'L002', position: 1, speaker: 'Sam', cn: '二', en: 'Two' },
+  { anchor: 'L002', position: -1, speaker: 'Sam', cn: '前', en: 'Before' },
+  { speaker: 'Sam', cn: '末尾', en: 'End' },
+];
+
+test('insertTarget: an anchored suggestion goes next to its line; the same spot keeps the reply order', () => {
+  const scene = [{ id: 'L001' }, { id: 'L002' }];
+  const message = { role: 'assistant', content: '', lines: inserts, added: [] };
+  assert.deepEqual(insertTarget(message, 0, scene), { anchor: 'L002', position: 1 });
+  assert.deepEqual(insertTarget(message, 2, scene), { anchor: 'L002', position: -1 });
+  assert.equal(insertTarget(message, 3, scene), null);
+  // Added out of order: the second one went after L002, so the first goes right before it.
+  const second = markAdded([message], 0, [1], 'L010')[0];
+  assert.deepEqual(second.addedIds, { 1: 'L010' });
+  assert.deepEqual(insertTarget(second, 0, [...scene, { id: 'L010' }]), { anchor: 'L010', position: -1 });
+  // Added in order: the second follows the first.
+  const first = markAdded([message], 0, [0], 'L011')[0];
+  assert.deepEqual(insertTarget(first, 1, [...scene, { id: 'L011' }]), { anchor: 'L011', position: 1 });
+  // A neighbour deleted since does not count; an anchor deleted since means the end of the scene.
+  assert.deepEqual(insertTarget(first, 1, scene), { anchor: 'L002', position: 1 });
+  assert.equal(insertTarget(message, 0, [{ id: 'L001' }]), null);
+});
+
+test('anchors survive storage and go back to the model; addedIds only for added suggestions', () => {
+  const stored = JSON.stringify([
+    {
+      role: 'assistant',
+      content: 'x',
+      lines: [...inserts, { anchor: 'L002', position: 3, speaker: 'Sam', cn: '坏', en: 'Bad' }],
+      added: [0],
+      addedIds: { 0: 'L010', 1: 'L011', 2: 5 },
+    },
+  ]);
+  const [message] = parseStoredChat(stored);
+  assert.deepEqual(message.lines, inserts);
+  assert.deepEqual(message.addedIds, { 0: 'L010' });
+  const sent = messagesToSend([message])[0].content;
+  assert.match(sent, /"anchor":"L002","position":1,"speaker":"Alex"/);
+  assert.match(sent, /"anchor":"L002","position":-1/);
 });

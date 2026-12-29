@@ -1,6 +1,8 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import AppLayout from './component/AppLayout.jsx';
+import AiImagePage from './page/AiImagePage.jsx';
 import HomePage from './page/HomePage.jsx';
+import LlmTestPage from './page/LlmTestPage.jsx';
 import NotFoundPage from './page/NotFoundPage.jsx';
 import ScenePage from './page/ScenePage.jsx';
 import StylesPage from './page/StylesPage.jsx';
@@ -17,6 +19,8 @@ export default function App() {
             <Route path="work/:workNumber" element={<WorkPage />} />
             <Route path="scene/:sceneNumber" element={<ScenePage />} />
             <Route path="styles" element={<StylesPage />} />
+            <Route path="llms" element={<LlmTestPage />} />
+            <Route path="ai-image" element={<AiImagePage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>

@@ -26,11 +26,11 @@ client/
     styles.css            // 全局样式（唯一的样式文件）
     page/                 // 页面（每个路由一个）：持有数据和状态，调用 service，组装组件
     component/            // 组件：只负责显示和交互，数据和回调都通过 props 传入
-    service/              // 非 UI 逻辑：api.js（后端请求）、routes.js（网址生成/解析）、storage.js（localStorage）、cast.js（作品人物 / 场景登场人物的状态同步）、trash.js（回收站弹窗的勾选）、reorder.js（拖动排序的共用规则：`isMove` / `moveId` / `gridInsertionIndex` / `applyGroupOrder`，`LineList` 和 `SceneList` 都用）
+    service/              // 非 UI 逻辑：api.js（后端请求）、routes.js（网址生成/解析）、storage.js（localStorage）、cast.js（作品人物 / 场景登场人物的状态同步）、trash.js（回收站弹窗的勾选）、llmTest.js（测试连接结果 → 显示的颜色和文案 key）、reorder.js（拖动排序的共用规则：`isMove` / `moveId` / `gridInsertionIndex` / `applyGroupOrder`，`LineList` 和 `SceneList` 都用）
     translation/          // 界面文案：cn.js、en.js，以及 index.jsx（LanguageProvider、useTranslation）
 ```
 
-- **page** 可以用 `useState` / `useEffect` 管理数据、调用 `service`；一个文件一个页面，命名为 `XxxPage.jsx`。现有页面：`HomePage`（作品列表）、`WorkPage`（某个作品的场景和人物）、`ScenePage`（某个场景的台词）、`StylesPage`、`NotFoundPage`。
+- **page** 可以用 `useState` / `useEffect` 管理数据、调用 `service`；一个文件一个页面，命名为 `XxxPage.jsx`。现有页面：`HomePage`（作品列表）、`WorkPage`（某个作品的场景和人物）、`ScenePage`（某个场景的台词）、`StylesPage`、`LlmTestPage`（测试连接）、`NotFoundPage`。
 - **component** 不直接调用 `service/api.js`、不直接 `fetch`。组件内部只保留纯界面状态（比如菜单是否打开、输入框草稿）。
 - **service** 只导出普通函数；`api.js` 的函数返回 Promise，出错时抛出带后端 `error` 信息的 `Error`。
 - 新增文件夹前先确认现有的四个文件夹放不下。
@@ -40,7 +40,7 @@ client/
 | 组件 | 用途 |
 | --- | --- |
 | `AppLayout` | 所有页面共用的外框：标题（回首页）+ 语言切换 + `<Outlet />` |
-| `IconButton` | 只有图标的按钮，props：`icon`（`'pencil'` / `'bin'`…）、`label`（无障碍名称和提示）、`onClick`、`danger`、`className`（追加在 `icon-btn` 后面）。现有 `pencil` / `bin` / `gear` / `copy` / `check` / `close` / `retry` / `translate` / `grip`，新图标加到它的 `ICONS` 里，**不要再单独写图标组件** |
+| `IconButton` | 只有图标的按钮，props：`icon`（`'pencil'` / `'bin'`…）、`label`（无障碍名称和提示）、`onClick`、`danger`、`className`（追加在 `icon-btn` 后面）。现有 `download` / `pencil` / `bin` / `gear` / `copy` / `check` / `close` / `retry` / `translate` / `grip`，新图标加到它的 `ICONS` 里，**不要再单独写图标组件** |
 | `LineItem` | 一句台词：ID、"中文名：中文" / "英文名: 英文"（名字来自 `speakers.js` 的 `speakerNames(speaker, cnNames)`），行尾齿轮（编辑）、铅笔（润色）、翻译、复制、垃圾桶（删除）五个图标，只在悬停 / 聚焦这一行时显示；ID 前面有拖动手柄（`grip`），同样悬停时显示 |
 | `LineList` | 场景的台词列表（`<ol>`），负责调整顺序：用 Pointer Events 拖手柄（鼠标、触屏都能用，不用 HTML5 `draggable`），或者聚焦手柄按 ↑ ↓；松手后 `onReorder(ids)` 交给页面保存。拖动状态只在这里，`LineItem` 只接收 `dragHandleProps` 和 `dragClass` |
 | `ActionMenu` | 铅笔图标 + 下拉菜单，传 `items: [{ label, onClick, danger }]` |
@@ -61,12 +61,12 @@ client/
 | `ReferenceList` | 显示参考链接读取结果，`RefineDialog` 和 `PredictDialog` 共用 |
 | `ToggleButton` | 开关按钮（`role="switch"`），props：`checked`、`label`、`onToggle`、`disabled` |
 | `LlmSelect` | LLM 下拉列表（数据来自 `/api/llms`），`className` 追加在 `llm-select` 后面；底部输入区和剧情讨论浮窗的标题栏都用它 |
-| `StoryChat` | 场景页右下角的剧情讨论浮窗（浮动按钮 + 聊天面板），对话由 `ScenePage` 管理并按场景存进 localStorage（`service/chat.js`）；回复里建议的台词显示成卡片，`onAddLines` 逐句 `POST /api/lines` 加到场景末尾，带 `id`（模型对本场景某句的修改，`service/chat.js` 的 `replaceTarget()` 找到原句）的改用 `PUT /api/lines/:id` 替换（`replacedLine()`），`added` 记下已加入 / 替换的；建议的新人物同样是卡片，`onAddCharacters` 逐个 `POST /api/scenes/:id/characters`（同时加进作品），`addedCharacters` 记下已加入的 |
+| `StoryChat` | 场景页右下角的剧情讨论浮窗（浮动按钮 + 聊天面板），对话由 `ScenePage` 管理并按场景存进 localStorage（`service/chat.js`）；回复里建议的台词显示成卡片，`onAddLines` 逐句 `POST /api/lines` 加到场景末尾，带 `id`（模型对本场景某句的修改，`service/chat.js` 的 `replaceTarget()` 找到原句）的改用 `PUT /api/lines/:id` 替换（`replacedLine()`），带 `anchor` + `position`（1 之后 / -1 之前）的新句由 `insertTarget()` 算出插入点后 `POST /api/lines` 插进去（同一位置的几句保持回复里的顺序），`added` 记下已加入 / 替换 / 插入的，`addedIds` 记下变成了哪句台词；建议的新人物同样是卡片，`onAddCharacters` 逐个 `POST /api/scenes/:id/characters`（同时加进作品），`addedCharacters` 记下已加入的 |
 
 ## 1.1 路由
 
 - 用 `react-router-dom`，路由表只写在 `App.jsx`，所有页面挂在 `AppLayout` 下面。
-- 现有路由：`/` → `HomePage`，`/work/:workNumber` → `WorkPage`，`/scene/:sceneNumber` → `ScenePage`，`/styles` → `StylesPage`，`*` → `NotFoundPage`。
+- 现有路由：`/` → `HomePage`，`/work/:workNumber` → `WorkPage`，`/scene/:sceneNumber` → `ScenePage`，`/styles` → `StylesPage`，`/llms` → `LlmTestPage`，`/ai-image` → `AiImagePage`，`*` → `NotFoundPage`。
 - 网址里的作品 / 场景用数字（`/work/1`、`/scene/1`），数据里是 `W001` / `S001`。两者转换只能用 `service/routes.js` 的 `workPath()` / `workIdFromParam()` / `scenePath()` / `sceneIdFromParam()`，不要在别处手动拼网址。场景编号全局唯一，场景网址不带作品。
 - 页面内跳转用 `<Link>` / `useNavigate`，不用 `<a href>` 或 `window.location`。
 - 页面要能直接打开或刷新，不能依赖从别的页面传过来的状态；需要的数据在页面里自己加载。
@@ -133,7 +133,7 @@ client/
 
 - 不用数据库，所有数据存在 `dialogue.json`：`{ nextWorkNumber, nextSceneNumber, nextLineNumber, works: [{ id, name, characters: [{ name, cnName, personality, source, useSource }] }], scenes: [{ id, workId, name, source, cast: [name] }], lines: [{ id, sceneId, speaker, cn, en }], trash: [{ ...台词, deletedAt, after }] }`。层级是作品 → 场景 → 台词，都用 ID 关联、保持扁平，不要互相嵌套。**台词字段固定是 `cn`（中文）和 `en`（英文），不要用 `text` / `translation` 这类字段**；两者至少一个非空。旧的 `{ text, translation }` 在 `server.js` 的 `migrateLine()` 里自动转换。底部输入框用 `service/lines.js` 的 `splitByLanguage()` 按是否含中文决定存进哪个字段。台词通过 `sceneId` 关联场景，保持扁平结构，不要把台词嵌套进场景。
 - 回收站（`server/trash.js`）：`DELETE /api/lines/:id` 不真删，而是 `trashLine()` 移进 `data.trash`，记下 `deletedAt` 和删除时的上一句 `after`；`POST /api/scenes/:id/trash/:lineId/restore` 由 `restoreLine()` 顺着 `after` 放回原位置（说话人不在 `cast` 时加回），返回 `{ line, lines, cast }`，前端用 `service/lines.js` 的 `replaceSceneLines()` 更新；`GET` / `DELETE /api/scenes/:id/trash`（body `{ ids }`）列出 / 彻底删除。读 `data.lines` 的地方（AI、排序、计数）都看不到回收站。**凡是连带删除台词的操作（删作品、删场景、删人物、移出场景）都要用 `removeFromTrash()` 同时清掉回收站里对应的台词；人物改名也要改回收站里的 `speaker`。**
-- 接口统一在 `/api` 下，REST 风格：`/api/works`、`/api/works/:id`、`/api/works/:id/characters[/:name]`（作品人物，GET / POST / PUT / DELETE）、`/api/works/:id/profile`、`/api/scenes`、`/api/scenes/:id`、`/api/lines`、`/api/lines/:id`、`/api/scenes/:id/characters[/:name]`（场景登场人物：GET / POST 加入 / DELETE 移出，没有 PUT），以及调整台词顺序的 `PUT /api/scenes/:id/line-order`、复制场景（带 `source` 和 `characters`，不带台词）的 `POST /api/scenes/:id/copy`、仅翻译的 `POST /api/lines/:id/translate`（`server/translate.js`：提示词只有人物名单和这一句，不读 skill、不用风格和参考资料，返回 `{ cn, en }`，原语言不变；模型优先用 `.env` 的 `LLM_TRANSLATE_MODEL`，见 `llm.js` 的 `translateLlmId()`）、批量翻译的 `POST /api/scenes/:id/translate`（同一模块的 `translateLines()`：body `{ ids, instruction }`，所有句子合成一次请求，按台词 ID 对应，漏句或重复就 502）。
+- 接口统一在 `/api` 下，REST 风格：`/api/works`、`/api/works/:id`、`/api/works/:id/characters[/:name]`（作品人物，GET / POST / PUT / DELETE）、`/api/works/:id/profile`、`/api/scenes`、`/api/scenes/:id`、`/api/lines`、`/api/lines/:id`、`/api/scenes/:id/characters[/:name]`（场景登场人物：GET / POST 加入 / DELETE 移出，没有 PUT），`POST /api/lines` 可带 `anchor`（本场景台词 ID）+ `position`（1 / -1）插到那句之后 / 之前，以及调整台词顺序的 `PUT /api/scenes/:id/line-order`、复制场景（带 `source` 和 `characters`，不带台词）的 `POST /api/scenes/:id/copy`、仅翻译的 `POST /api/lines/:id/translate`（`server/translate.js`：提示词只有人物名单和这一句，不读 skill、不用风格和参考资料，返回 `{ cn, en }`，原语言不变；模型优先用 `.env` 的 `LLM_TRANSLATE_MODEL`，见 `llm.js` 的 `translateLlmId()`）、批量翻译的 `POST /api/scenes/:id/translate`（同一模块的 `translateLines()`：body `{ ids, instruction }`，所有句子合成一次请求，按台词 ID 对应，漏句或重复就 502）。
 - 台词顺序就是 `lines` 数组里的顺序（不是 ID 顺序）。`line-order` 的 body 是 `{ ids }`，必须正好列出本场景每句台词一次；本场景的台词只在自己原来占的位置之间互换，其他场景的台词不动，ID 不变。前端 `service/lines.js` 的 `applyLineOrder()` 用同样的规则先更新界面，保存失败就重新加载台词。
 - 场景卡片的顺序就是 `scenes` 数组里的顺序。`PUT /api/works/:id/scene-order` 的 body 是 `{ ids }`，必须正好列出本作品每个场景一次，规则同 `line-order`（本作品的场景在自己的位置之间互换）；前端 `WorkPage` 先用 `applyGroupOrder()` 更新界面，保存失败就重新加载场景。
 - 人物存在**作品**的 `characters` 数组里，每项 `{ name, cnName, personality, source, useSource }`，在作品内按名字识别：名字不区分大小写不能重复，也不能用保留名。场景的 `cast` 只存名字，必须是本作品的人物（`cleanCast()` 校验）；`PUT /api/scenes/:id` 不带 `cast` 时保留原值，带了但漏掉在本场景有台词的人时返回 400。
@@ -150,7 +150,7 @@ client/
 - AI 日志：`aiLog.js` 的 `appendLog(kind, entry)` 往 `logs/<kind>.jsonl` 追加一行 JSON，每个文件只保留最近 100 条。写日志失败只打印到控制台，不能影响 AI 调用。`logs/` 不提交。
   - `predictLines()` 每次调用（通过参数校验后，包括失败的）写 `logs/predict.jsonl`：请求参数、最后 3 句台词、参考资料摘要和匹配位置后的片段、`path: original | model`、模型原始输出、结果或错误、耗时。
   - `refineLine()` 同样写 `logs/refine.jsonl`：场景、台词 ID、模型、风格名、是否优先原台词、额外要求、要润色的句子（有草稿时是草稿）、参考资料摘要、模型原始输出、版本或错误、耗时。
-  - `chatAboutScene()`（`server/chat.js`，`POST /api/scenes/:id/chat`）写 `logs/chat.jsonl`：场景、模型、消息条数、本次问题、参考资料摘要、模型原始输出、回复或错误、耗时。剧情讨论返回纯文本（用 `chat()`，不用 `chatJson()`），建议的台词放在回复末尾的 `<lines>[…]</lines>` 里，建议的新人物放在 `<characters>[{ name, cnName, personality }]</characters>` 里（由模型按用户的话决定用哪个），由 `parseReply()` 拆出来校验（台词：说话人必须在本场景，`id` 必须是本场景现有台词且一批里只用一次，否则去掉 `id` 当新句；人物：名字不能和作品人物、保留名、同批重名，最长 40 字符；格式不对只丢掉、不报 502），前端发回历史时把它们拼回同样的格式；等模型最多 2 分钟（`LLM_CHAT_TIMEOUT_MS`，`chat()` 的第三个参数），前端 `chatAboutScene()` 也在 2 分钟时放弃（`request()` 的 `timeoutMs`，超时的错误带 `timeout: true`），对话由浏览器保存、每次整段发来，后端只保留最近 20 条且从 `user` 开始。
+  - `chatAboutScene()`（`server/chat.js`，`POST /api/scenes/:id/chat`）写 `logs/chat.jsonl`：场景、模型、消息条数、本次问题、参考资料摘要、模型原始输出、回复或错误、耗时。剧情讨论返回纯文本（用 `chat()`，不用 `chatJson()`），建议的台词放在回复末尾的 `<lines>[…]</lines>` 里（新句可带 `anchor` + `position` 指定插入位置），建议的新人物放在 `<characters>[{ name, cnName, personality }]</characters>` 里（由模型按用户的话决定用哪个），由 `parseReply()` 拆出来校验（台词：说话人必须在本场景，`id` 必须是本场景现有台词且一批里只用一次，否则去掉 `id` 当新句；人物：名字不能和作品人物、保留名、同批重名，最长 40 字符；格式不对只丢掉、不报 502），前端发回历史时把它们拼回同样的格式；等模型最多 2 分钟（`LLM_CHAT_TIMEOUT_MS`，`chat()` 的第三个参数），前端 `chatAboutScene()` 也在 2 分钟时放弃（`request()` 的 `timeoutMs`，超时的错误带 `timeout: true`），对话由浏览器保存、每次整段发来，后端只保留最近 20 条且从 `user` 开始。
   - 新的 AI 功能要记日志时用同一个 `appendLog()`，换一个 `kind`。
 - `load()` 迁移旧格式后会立即写回文件（内容没变就不写）。
 - 返回 JSON；出错时返回 `{ "error": "..." }`，并带上合适的状态码（400 参数错误、404 不存在、405 方法不支持、500 服务器错误）。
@@ -164,6 +164,7 @@ client/
 ## 6.1 LLM
 
 - 只对接 **OpenAI 兼容接口**（`POST {LLM_BASE_URL}/chat/completions`），不要为某一家服务写专用 SDK 代码，这样免费在线服务和本地模型（Ollama / LM Studio）可以只靠改 `.env` 切换。
+- 测试连接（`POST /api/llms/test`）用 `llm.js` 的 `testLlm(llmId)`：发一句很短的请求，失败也作为结果返回（`kind` 由 `failureKind(status)` 归类），不记日志；等待上限 `LLM_TEST_TIMEOUT_MS`（默认 30 秒）。
 - 所有 LLM 调用都经过 `server/llm.js` 的 `chat(messages, llmId)`；API key 和接口地址只在后端使用，返回给前端的模型列表只能用 `publicLlms()`。
 - `.env` 按服务配置：`LLM_PROVIDERS` 列出服务名，每个服务用 `LLM_<NAME>_BASE_URL` / `_API_KEY` / `_MODELS`。模型 ID 固定为 `服务名/模型名`，前端只传这个 ID。
 - 前端当前选中的模型由 `ScenePage` 管理（存在 `dialogue-board.llm`），通过 `LlmSelect` 选择。剧情讨论有自己的模型（`dialogue-board.chat-llm`，`service/chat.js` 的 `chatLlmId()`），没选过时跟随前者。
@@ -173,6 +174,20 @@ client/
 - 模型输出一律当作不可靠数据：解析前先截取 JSON，校验字段，不合格就返回 502，不要写进 `dialogue.json`。
 - 要求模型返回 JSON 的调用用 `llm.js` 的 `chatJson(messages, llmId, parse, onOutput)`：`parse` 抛出 502 时自动再请求一次（小模型偶尔在 JSON 里混进乱码），两次都不合格才返回 502；429、503 这类请求错误不重试，免得浪费额度。记日志时传 `aiLog.js` 的 `logOutput(log)`，被拒绝的第一次输出记在 `rejectedOutput`。
 - 润色接口只返回候选版本 `[{ cn, en }]`，不修改数据；再次润色时前端把用户修改后的 `{ cn, en }` 作为 `draft` 传给接口；用户点"保存"后，前端再调用 `PUT /api/lines/:id` 保存。
+
+## 6.1.1 画质增强
+
+- `server/aiImage.js` 管上传、任务队列（一次一个）、版本、导出；真正的修图是仓库外的 `AI_IMAGE_DIR/scripts/repair_job.py`，通过标准输出逐行返回 JSON（`{ stage }`、`{ done }`、`{ error, code }`）。新增 `stage` / `code` 时，`client/src/service/aiImage.js` 和两个翻译文件要同步加。
+- `aiImage.js` 里有 `CLAUDE` / `OFFLINE` / `DEVELOPER` 三个 space（后两个是离线模式，开发者开关熄灭 / 点亮），函数第一个参数都是 space；离线模式（`/api/ai-image/offline/...` 和 `/developer/...`，跑 `local_job.py`）不能检查或调用 Claude，日志用 `space.log`，不要直接用 `logImage`，任何文件都只能写进该 space 的文件夹（`server/aiImagePrivate.js`），提示词用文件传，不放进命令行参数。
+- 启动子进程只用参数数组，**不经过 shell**；用户写的意见用 `--note=` 传。
+- 离线模式的功能列表 `FEATURES`（前端）和 `LOCAL_FEATURES`（后端）要一致。服装特化在 `CostumeForm`，数据来自 `AI_IMAGE_DIR/../costumes/<id>/costume.json`（`server/aiImageCostumes.js` 只读部件、面和图，其余字段只给 `local_job.py`）；`spot: true` 表示只修绿漆，必须正好一个部件。
+- **两种模式的功能和界面必须一样**，新功能同时开放给三个 space；只有 `llmArgs(space)`（谁看图、用哪份规则）和存放位置不同。没有 `feature` 的 Claude 任务是旧流程（`repair_job.py`），只为旧任务保留。
+- 手动修图（`feature: 'manual'`，`ManualForm`，`createManualJob()`，跑 `manual_job.py`）：提示词原样传，不加字；`IMAGES_MAX` / `RATIOS` / `SIZES` 前后端要一致。
+- 任务文件夹 24 小时后由 `server/aiImageClean.js` 删除；新增的时间字段要算进 `lastActivity`，不要碰 `export/`。
+- 日志用 `server/aiImageLog.js` 的 `logImage(event, details)`，只留 24 小时，不要用 `aiLog.js`（那个按条数保留，在仓库的 `logs/`）。
+- 图片、提示词和任务数据都不放进仓库，不写死任何作品、人物或本机路径。
+- 除 GET 外都检查 `Origin`，只接受本机网页。
+- 测试用 `test/helpers/fakeRepair.js` 代替修图程序，不调用 Claude 和显卡。
 
 ## 6.2 特殊说话人
 

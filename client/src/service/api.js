@@ -53,6 +53,7 @@ export const addToScene = (sceneId, character) => request('POST', sceneCastUrl(s
 export const removeFromScene = (sceneId, name) => request('DELETE', sceneCastUrl(sceneId, name));
 
 export const fetchLines = () => request('GET', '/api/lines');
+// line.anchor + line.position (1 after, -1 before): a line of the same scene to insert next to; otherwise at the end.
 export const createLine = (line) => request('POST', '/api/lines', line);
 export const updateLine = (id, line) => request('PUT', `/api/lines/${encodeURIComponent(id)}`, line);
 // Moves the line to its scene's bin; it can be restored from there.
@@ -95,6 +96,8 @@ export const fetchStyles = () => request('GET', '/api/styles');
 export const updateStyles = (styles) => request('PUT', '/api/styles', { styles });
 
 export const fetchLlms = () => request('GET', '/api/llms');
+// One tiny request to the model; resolves to { id, ok, kind, ms, status?, error? } even when the model fails.
+export const testLlm = (llm) => request('POST', '/api/llms/test', { llm });
 
 // Same as CHAT_TIMEOUT_MS in server/chat.js.
 export const CHAT_TIMEOUT_MS = 120000;
@@ -103,3 +106,45 @@ export const CHAT_TIMEOUT_MS = 120000;
 // Resolves to { reply, lines: [{ speaker, cn, en }], references }; nothing is saved. Rejects with timeout: true after 2 minutes.
 export const chatAboutScene = (sceneId, { messages, llm }) =>
   request('POST', `/api/scenes/${encodeURIComponent(sceneId)}/chat`, { messages, llm }, CHAT_TIMEOUT_MS);
+
+// --- Image enhancement (/ai-image) ---
+// space: 'claude', 'offline' or 'developer'. Each has its own addresses, so the server never mixes their pictures.
+const imagePath = (space, rest) => `/api/ai-image/${space === 'claude' ? '' : `${space}/`}${rest}`;
+const imageJobPath = (space, id, action) => imagePath(space, `jobs/${encodeURIComponent(id)}/${action}`);
+// Resolves to { problem }: '' when the offline mode can be used.
+export const fetchOfflineStatus = (space) => request('GET', imagePath(space, 'status'));
+// Resolves to { prompt, defaultPrompt }: the prompt used last in this space, or the default.
+export const fetchOfflinePrompt = (space) => request('GET', imagePath(space, space === 'claude' ? 'paint-prompt' : 'prompt'));
+// Resolves to { claude: 'ok' | 'missing' | 'loggedOut' }.
+export const fetchImageStatus = () => request('GET', '/api/ai-image/status');
+// job: { id, provider, createdAt, files, versions: [{ number, note, status, stage, result, code, error, … }] }, newest first.
+export const fetchImageJobs = (space = 'claude') => request('GET', imagePath(space, 'jobs'));
+// draft, banana: the uploadId of each picture; without banana the draft itself is repaired. Resolves to the job right away; it runs in the background.
+export const createImageJob = ({ draft, provider, mode, feature, prompt, reference, costume, objects, spot, pictures, parts, images, ratio, size, keepFace }, space = 'claude') =>
+  request('POST', imagePath(space, 'jobs'), { draft, provider, mode, feature, prompt, reference, costume, objects, spot, pictures, parts, images, ratio, size, keepFace });
+// picture: which picture of the version, when it has several.
+export const reviseImageJob = (id, { note, version, picture }, space = 'claude') =>
+  request('POST', imageJobPath(space, id, 'revise'), { note, version, picture });
+export const retryImageJob = (id, space = 'claude') => request('POST', imageJobPath(space, id, 'retry'));
+// Works for a waiting job and for the running one, which needs a few seconds to stop.
+export const cancelImageJob = (id, space = 'claude') => request('POST', imageJobPath(space, id, 'cancel'));
+// Copies the full-size picture into the export folder; resolves to { file }.
+export const exportImageJob = (id, { version, picture }, space = 'claude') =>
+  request('POST', imageJobPath(space, id, 'export'), { version, picture });
+// Deletes the draft and all versions for good; exported pictures stay.
+export const deleteImageJob = (id, space = 'claude') => request('DELETE', imagePath(space, `jobs/${encodeURIComponent(id)}`));
+// Opens the folder of an exported picture on this computer.
+export const showExportedImage = (file, space = 'claude') => request('POST', imagePath(space, 'show-export'), { file });
+// Resolves to [{ id, name, objects: [{ id, name, views: [{ id, name, picture }] }] }]; picture: whether the view has a design to show.
+export const fetchCostumes = (space) => request('GET', imagePath(space, 'costumes'));
+export const costumeReferenceUrl = (space, ...ids) => imagePath(space, `costumes/${ids.map(encodeURIComponent).join('/')}`);
+// name: 'draft', 'banana', 'reference', 'v1-preview', 'v1-result', or 'v1-result-2' when a version has several pictures.
+export const imageFileUrl = (id, name, space = 'claude') => imageJobPath(space, id, `files/${name}`);
+
+// The file itself is the body: base64 in JSON would make a 20 MB render a third larger.
+export async function uploadImage(file, space = 'claude') {
+  const res = await fetch(imagePath(space, 'uploads'), { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
+  const data = await res.json();
+  if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status });
+  return data.uploadId;
+}

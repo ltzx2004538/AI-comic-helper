@@ -26,7 +26,10 @@ test('answers with the scene as context; nothing is saved', async () => {
   assert.match(system, /^Story discussion/);
   // Writers asked for no chatter around the blocks.
   assert.match(system, /No small talk, praise, agreement fillers/);
-  assert.match(system, /the block is the answer: leave the text above it\s+empty/);
+  // Lines come with a short explanation of how they are written; background or questions get text only.
+  assert.match(system, /decide from the writer's LATEST message only/);
+  assert.match(system, /Explain your own writing, not the story\./);
+  assert.match(system, /3\. Discussion, with no block: the message gives background or context/);
   const context = messages[1].content;
   assert.match(context, /Scene: Rooftop/);
   assert.match(context, /\[L001\] Sam: 你迟到了。/);
@@ -163,7 +166,9 @@ test('asked for characters, the reply carries them in their own block; the promp
     { name: 'Extra 2', cnName: '路人2', personality: '性格2' },
   ]);
   const { system } = app.llm.lastRequest();
-  assert.match(system, /<characters>\n\[\{"name":"\.\.\.","cnName":"\.\.\.","personality":"\.\.\."\}\]\n<\/characters>/);
+  assert.match(system, /<characters>\n\[\{"id":"\.\.\.","name":"\.\.\.","cnName":"\.\.\.","personality":"\.\.\."\},\{"name":"\.\.\.","cnName":"\.\.\.","personality":"\.\.\."\}\]\n<\/characters>/);
+  // Only the scene's own characters can be changed.
+  assert.match(system, /that character's name, exactly one of: Alex, Sam\./);
   // Guard is in the work but not in this scene: still taken.
   assert.match(system, /none may be: Alex, Sam, Guard, Narrator, Background\./);
   assert.deepEqual(app.readData(), before);
@@ -215,6 +220,27 @@ test('a malformed characters block is not an error; a reply that is only usable 
   assert.equal((await app.api('POST', '/api/scenes/S001/chat', ask('one more'))).status, 502);
 });
 
+test('a suggested character with the id of a scene character is an edit; unknown, repeated or empty edits are dropped', async () => {
+  const before = app.readData();
+  const characters = [
+    { id: 'sam', name: 'Samuel', cnName: '山姆', personality: '话少，爱抱怨' },
+    { id: 'Guard', cnName: '不在本场景', personality: '' },
+    { id: 'Nobody', name: 'Nobody', cnName: '编造的', personality: '' },
+    { id: 'SAM', cnName: '重复的', personality: '' },
+    { id: 'Alex', cnName: '', personality: '' },
+    { name: 'Robber A', cnName: '劫匪A', personality: '凶狠' },
+  ];
+  app.llm.queueReply({ content: `Sam is quieter now.\n<characters>${JSON.stringify(characters)}</characters>` });
+  const { status, body } = await app.api('POST', '/api/scenes/S001/chat', ask('把 Sam 改得话少一点'));
+  assert.equal(status, 200);
+  // The name stays the character's own: a rename is not offered from the chat.
+  assert.deepEqual(body.characters, [
+    { id: 'Sam', name: 'Sam', cnName: '山姆', personality: '话少，爱抱怨' },
+    { name: 'Robber A', cnName: '劫匪A', personality: '凶狠' },
+  ]);
+  assert.deepEqual(app.readData(), before);
+});
+
 test('a suggested character can be added to the scene as is, which also adds it to the work', async () => {
   const { body } = await app.api('POST', '/api/scenes/S001/chat', ask('create two extra characters'));
   const added = await app.api('POST', '/api/scenes/S001/characters', body.characters[0]);
@@ -254,4 +280,36 @@ test('a suggested line with the ID of a line in this scene is a revision; other 
   assert.match(system, /"id": only when the line revises a line already in the scene script/);
   // The script the model reads shows the IDs it may use.
   assert.match(messages[1].content, /\[L001\] Sam:/);
+});
+
+test('a new suggested line can name an anchor and position (1 after, -1 before); invalid ones go to the end', async () => {
+  const before = app.readData();
+  const lines = [
+    { anchor: 'l002', position: 1, speaker: 'Sam', cn: '插在后面', en: 'After L002' },
+    { anchor: 'L001', position: '-1', speaker: 'Alex', cn: '插在前面', en: 'Before L001' },
+    { anchor: 'L003', position: 1, speaker: 'Sam', cn: '别的场景', en: 'Other scene' },
+    { anchor: 'L001', position: 2, speaker: 'Sam', cn: '位置不对', en: 'Bad position' },
+    { id: 'L001', anchor: 'L002', position: 1, speaker: 'Sam', cn: '修改', en: 'Revision' },
+  ];
+  app.llm.queueReply({ content: `<lines>${JSON.stringify(lines)}</lines>` });
+  const { status, body } = await app.api('POST', '/api/scenes/S001/chat', ask('L002后面加一句'));
+  assert.equal(status, 200);
+  assert.deepEqual(body.lines, [
+    { anchor: 'L002', position: 1, speaker: 'Sam', cn: '插在后面', en: 'After L002' },
+    { anchor: 'L001', position: -1, speaker: 'Alex', cn: '插在前面', en: 'Before L001' },
+    { speaker: 'Sam', cn: '别的场景', en: 'Other scene' },
+    { speaker: 'Sam', cn: '位置不对', en: 'Bad position' },
+    { id: 'L001', speaker: 'Sam', cn: '修改', en: 'Revision' },
+  ]);
+  assert.deepEqual(app.readData(), before);
+  assert.match(app.llm.lastRequest().system, /"position"\s+is 1 to insert right after it or -1 right before it/);
+});
+
+test('the reply language is worked out from the latest message and stated at the end of the prompt', async () => {
+  await app.api('POST', '/api/scenes/S001/chat', ask('你为什么这么写？', [{ role: 'user', content: 'Write a line' }, { role: 'assistant', content: 'ok' }]));
+  assert.match(app.llm.lastRequest().system, /Write all your text \(explanations and discussion\) in Simplified Chinese;[^\n]*$/);
+  await app.api('POST', '/api/scenes/S001/chat', ask('Why is Alex late?', [{ role: 'user', content: '为什么' }, { role: 'assistant', content: 'ok' }]));
+  const { system } = app.llm.lastRequest();
+  assert.doesNotMatch(system, /Simplified Chinese/);
+  assert.match(system, /write your text in the language of the writer's latest message\.$/);
 });

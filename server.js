@@ -15,8 +15,11 @@ try {
   // No .env file.
 }
 
+const { handleAiImage } = require('./server/aiImage.js');
+const { startImageCleaning } = require('./server/aiImageClean.js');
+const { startImageLog } = require('./server/aiImageLog.js');
 const { chatAboutScene } = require('./server/chat.js');
-const { publicLlms } = require('./server/llm.js');
+const { publicLlms, testLlm } = require('./server/llm.js');
 const { predictLines } = require('./server/predict.js');
 const { summarizeCharacter } = require('./server/profile.js');
 const { refineLine } = require('./server/refine.js');
@@ -235,6 +238,17 @@ function cleanLine(body) {
   return speaker && (cn || en) ? { speaker, cn, en } : null;
 }
 
+// Where POST /api/lines puts a new line: body.anchor (a line of the same scene) with body.position 1 (after it) or
+// -1 (before it), so a line suggested in the story chat lands where the writer asked; without an anchor, at the end.
+function insertIndex(data, body) {
+  if (body.anchor === undefined || body.anchor === null) return { index: data.lines.length };
+  const index = data.lines.findIndex((l) => l.id === body.anchor && l.sceneId === body.sceneId);
+  if (index === -1) return { error: `line ${body.anchor} is not in scene ${body.sceneId}` };
+  if (body.position === 1) return { index: index + 1 };
+  if (body.position === -1) return { index };
+  return { error: 'position must be 1 (after the anchor) or -1 (before it)' };
+}
+
 // A work holds scenes and the one cast they all pick from. Deleting it deletes its scenes and their lines.
 async function handleWorks(req, res, data, id) {
   if (!id && req.method === 'GET') return send(res, 200, data.works);
@@ -345,8 +359,10 @@ async function handleLines(req, res, data, id) {
     if (!data.scenes.some((s) => s.id === body.sceneId)) {
       return send(res, 400, { error: `scene ${body.sceneId} not found` });
     }
+    const at = insertIndex(data, body);
+    if (at.error) return send(res, 400, { error: at.error });
     const created = { id: makeId('L', data.nextLineNumber++), sceneId: body.sceneId, ...line };
-    data.lines.push(created);
+    data.lines.splice(at.index, 0, created);
     save(data);
     return send(res, 201, created);
   }
@@ -627,9 +643,17 @@ async function handleStyles(req, res) {
   send(res, 405, { error: 'method not allowed' });
 }
 
+async function handleLlmTest(req, res) {
+  if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
+  send(res, 200, await testLlm(String((await readBody(req)).llm || '').trim()));
+}
+
 async function handleApi(req, res, url) {
   if (url.pathname === '/api/llms' && req.method === 'GET') return send(res, 200, publicLlms());
+  if (url.pathname === '/api/llms/test') return handleLlmTest(req, res);
   if (url.pathname === '/api/styles') return handleStyles(req, res);
+
+  if (url.pathname.startsWith('/api/ai-image/')) return handleAiImage(req, res, url, { send, readBody });
 
   const data = load();
 
@@ -749,5 +773,7 @@ http
     }
   })
   .listen(PORT, '127.0.0.1', () => {
+    startImageLog();
+    startImageCleaning();
     console.log(`Dialogue editor running at http://localhost:${PORT}`);
   });

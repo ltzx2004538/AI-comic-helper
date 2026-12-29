@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
-import { pendingCharacters, pendingLines, replaceTarget } from '../service/chat.js';
+import { characterTarget, insertTarget, pendingCharacters, pendingLines, replaceTarget } from '../service/chat.js';
 import { speakerNames } from '../service/speakers.js';
 import { useTranslation } from '../translation/index.jsx';
 import IconButton from './IconButton.jsx';
@@ -10,8 +10,9 @@ import LlmSelect from './LlmSelect.jsx';
 // onSend(text) -> Promise;
 // onRetry(messageIndex) asks a failed question again; onClear() empties it.
 // A reply's suggested lines show as cards; onAddLines(messageIndex, lineIndexes) -> Promise appends them to the scene,
-// or replaces the script line a suggestion names by id. sceneLines: the scene's lines, to show what would be replaced.
-// Suggested new characters show as cards too; onAddCharacters(messageIndex, characterIndexes) -> Promise adds them to the cast.
+// replaces the script line a suggestion names by id, or inserts it next to the line it names by anchor. sceneLines: the scene's lines, to show what would be replaced.
+// Suggested characters show as cards too; onAddCharacters(messageIndex, characterIndexes) -> Promise adds new ones to
+// the cast, or edits the cast character a suggestion names by id. cast: the scene's characters, to show what would change.
 // cnNames: { [character name]: Chinese name }. disabled: no LLM configured, so the button only explains why.
 // llmProps: { llms, value, onChange } for the chat's own model, picked in the header.
 export default function StoryChat({
@@ -21,6 +22,7 @@ export default function StoryChat({
   disabled,
   cnNames,
   sceneLines,
+  cast,
   llmProps,
   onSend,
   onRetry,
@@ -103,41 +105,74 @@ export default function StoryChat({
     addCharacters(messageIndex, pendingCharacters(messages[messageIndex]));
   }
 
-  function renderAddCharacterButton(message, messageIndex, characterIndex) {
+  // target: the cast character this suggestion edits, or null for a new character.
+  function renderAddCharacterButton(message, messageIndex, characterIndex, target) {
     if (message.addedCharacters.includes(characterIndex)) {
-      return <span className="chat-line-added">✓ {t('storyChat.characterAdded')}</span>;
+      let done = t('storyChat.characterAdded');
+      if (target) done = t('storyChat.replaced');
+      return <span className="chat-line-added">✓ {done}</span>;
     }
+    let label = t('storyChat.addCharacter');
+    if (target) label = t('storyChat.replaceCharacter');
     return (
       <button type="button" disabled={adding} onClick={() => addCharacters(messageIndex, [characterIndex])}>
-        {t('storyChat.addCharacter')}
+        {label}
       </button>
     );
   }
 
-  function renderSuggestedCharacter(message, messageIndex, character, characterIndex) {
+  function renderCharacterText(character) {
     let cnName = null;
     if (character.cnName) cnName = <span className="chat-character-cn">{character.cnName}</span>;
     let personality = null;
     if (character.personality) personality = <span className="chat-character-note">{character.personality}</span>;
     return (
+      <>
+        <span className="chat-character-name">
+          {cnName}
+          <span>{character.name}</span>
+        </span>
+        {personality}
+      </>
+    );
+  }
+
+  // Before it is replaced, the character's current notes are shown above the suggestion so the two can be compared.
+  function renderEditedCharacter(message, characterIndex, target) {
+    if (!target) return null;
+    const label = <span className="chat-line-target">{t('storyChat.characterTarget', { name: target.name })}</span>;
+    if (message.addedCharacters.includes(characterIndex)) return label;
+    return (
+      <span className="chat-line-original">
+        {label}
+        {renderCharacterText(target)}
+      </span>
+    );
+  }
+
+  function renderSuggestedCharacter(message, messageIndex, character, characterIndex) {
+    const target = characterTarget(character, cast);
+    return (
       <li key={characterIndex} className="chat-line">
         <span className="chat-line-body">
-          <span className="chat-character-name">
-            {cnName}
-            <span>{character.name}</span>
-          </span>
-          {personality}
+          {renderEditedCharacter(message, characterIndex, target)}
+          {renderCharacterText(character)}
         </span>
-        {renderAddCharacterButton(message, messageIndex, characterIndex)}
+        {renderAddCharacterButton(message, messageIndex, characterIndex, target)}
       </li>
     );
   }
 
-  function renderAddAllCharacters(messageIndex, pending) {
+  // "Apply all" when any of them edits a cast character, since "add" would not say what happens to those.
+  function renderAddAllCharacters(message, messageIndex, pending) {
     if (pending.length < 2) return null;
+    let label = t('storyChat.addAllCharacters', { count: pending.length });
+    if (pending.some((i) => characterTarget(message.characters[i], cast))) {
+      label = t('storyChat.applyAllCharacters', { count: pending.length });
+    }
     return (
       <button type="button" className="primary chat-add-all" disabled={adding} onClick={() => addAllCharacters(messageIndex)}>
-        {t('storyChat.addAllCharacters', { count: pending.length })}
+        {label}
       </button>
     );
   }
@@ -149,20 +184,22 @@ export default function StoryChat({
         <ol className="chat-lines">
           {message.characters.map((character, i) => renderSuggestedCharacter(message, messageIndex, character, i))}
         </ol>
-        {renderAddAllCharacters(messageIndex, pendingCharacters(message))}
+        {renderAddAllCharacters(message, messageIndex, pendingCharacters(message))}
       </div>
     );
   }
 
-  // target: the script line this suggestion replaces, or null for a new line.
-  function renderAddButton(message, messageIndex, lineIndex, target) {
+  // target: the script line this suggestion replaces, or null for a new line; inserted: it goes next to its anchor.
+  function renderAddButton(message, messageIndex, lineIndex, target, inserted) {
     if (message.added.includes(lineIndex)) {
       let done = t('storyChat.added');
       if (target) done = t('storyChat.replaced');
+      else if (inserted) done = t('storyChat.inserted');
       return <span className="chat-line-added">✓ {done}</span>;
     }
     let label = t('storyChat.addLine');
     if (target) label = t('storyChat.replaceLine');
+    else if (inserted) label = t('storyChat.insertLine');
     return (
       <button type="button" disabled={adding} onClick={() => addLines(messageIndex, [lineIndex])}>
         {label}
@@ -195,26 +232,37 @@ export default function StoryChat({
     );
   }
 
+  // Where an insertion goes, by the line the model named (once added, the line is in the script and needs no label).
+  function renderInsertPlace(message, lineIndex, inserted) {
+    if (!inserted || message.added.includes(lineIndex)) return null;
+    const { anchor, position } = message.lines[lineIndex];
+    let text = t('storyChat.insertAfter', { id: anchor });
+    if (position === -1) text = t('storyChat.insertBefore', { id: anchor });
+    return <span className="chat-line-target">{text}</span>;
+  }
+
   function renderSuggestedLine(message, messageIndex, line, lineIndex) {
     const names = speakerNames(line.speaker, cnNames);
     const target = replaceTarget(line, sceneLines);
+    const inserted = Boolean(insertTarget(message, lineIndex, sceneLines)) || Boolean(line.anchor && message.added.includes(lineIndex));
     return (
       <li key={lineIndex} className="chat-line">
         <span className="chat-line-body">
           {renderReplaced(message, lineIndex, target)}
+          {renderInsertPlace(message, lineIndex, inserted)}
           {renderText('refine-text', names.cn, line.cn, '：')}
           {renderText('refine-en', names.en, line.en, ': ')}
         </span>
-        {renderAddButton(message, messageIndex, lineIndex, target)}
+        {renderAddButton(message, messageIndex, lineIndex, target, inserted)}
       </li>
     );
   }
 
-  // "Apply all" when any of them replaces a script line, since "add" would not say what happens to those.
+  // "Apply all" when any of them replaces or is inserted into the script, since "add" would not say what happens.
   function renderAddAll(message, messageIndex, pending) {
     if (pending.length < 2) return null;
     let label = t('storyChat.addAll', { count: pending.length });
-    if (pending.some((i) => replaceTarget(message.lines[i], sceneLines))) {
+    if (pending.some((i) => replaceTarget(message.lines[i], sceneLines) || insertTarget(message, i, sceneLines))) {
       label = t('storyChat.applyAll', { count: pending.length });
     }
     return (
