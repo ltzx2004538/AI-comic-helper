@@ -116,7 +116,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 .empty { color: var(--muted); padding: 32px 0; text-align: center; }
-.list-end { display: flex; justify-content: center; padding: 10px 0; list-style: none; }
+.list-end { padding: 10px 0; list-style: none; }
 
 .line {
   display: grid;
@@ -248,7 +248,7 @@ button.primary, button.danger { background: var(--accent); color: var(--accent-t
   flex-wrap: wrap;
 }
 
-.speaker-select, .llm-select, .predict-count, .text-input {
+.speaker-select, .llm-select, .text-input {
   border: 1px solid var(--border);
   background: var(--surface);
   border-radius: 8px;
@@ -661,22 +661,6 @@ textarea.text-input { resize: vertical; min-width: 0; font: inherit; }
   transition: transform 0.15s;
 }
 .toggle-btn[aria-checked='true'] .toggle-knob { transform: translateX(16px); }
-
-/* AI predict dialog */
-.predict-count { align-self: flex-start; margin-bottom: 8px; }
-.predict-lines {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.predict-line { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
-.predict-line-off { opacity: 0.45; }
-.predict-line-label { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
-.predict-line-label input { margin-top: 3px; }
-.predict-line-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 
 /* Label on the left, switch on the right (e.g. "prefer original lines"). */
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 13px; }

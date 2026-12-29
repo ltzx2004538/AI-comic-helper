@@ -6,7 +6,6 @@ import CharactersDialog from '../component/CharactersDialog.jsx';
 import Composer from '../component/Composer.jsx';
 import IconButton from '../component/IconButton.jsx';
 import LineList from '../component/LineList.jsx';
-import PredictDialog from '../component/PredictDialog.jsx';
 import SceneDialog from '../component/SceneDialog.jsx';
 import StoryChat from '../component/StoryChat.jsx';
 import TrashDialog from '../component/TrashDialog.jsx';
@@ -22,7 +21,6 @@ import {
   fetchStyles,
   fetchTrash,
   fetchWorks,
-  predictLines,
   purgeTrash,
   refineLine,
   restoreLine,
@@ -83,7 +81,6 @@ export default function ScenePage() {
   const flashTimer = useRef(null);
 
   useEffect(() => () => clearTimeout(flashTimer.current), []);
-  const [showPredict, setShowPredict] = useState(false);
   // Line IDs picked for batch translation; null when not picking.
   const [batchIds, setBatchIds] = useState(null);
   const [showBatch, setShowBatch] = useState(false);
@@ -274,7 +271,7 @@ export default function ScenePage() {
     return translateLines(sceneId, { ...options, llm: activeLlmId });
   }
 
-  // One by one, like predicted lines; each saved line shows up right away, so a failure halfway loses nothing.
+  // One by one; each saved line shows up right away, so a failure halfway loses nothing.
   async function saveBatch(results) {
     for (const { id, speaker, cn, en } of results) {
       const updated = await updateLine(id, { speaker, cn: cn.trim(), en: en.trim() });
@@ -310,27 +307,6 @@ export default function ScenePage() {
         onClose={closeBatch}
       />
     );
-  }
-
-  function openPredict() {
-    setShowPredict(true);
-  }
-
-  function closePredict() {
-    setShowPredict(false);
-  }
-
-  function predict(options) {
-    return predictLines(sceneId, { ...options, llm: activeLlmId });
-  }
-
-  // Lines are created one by one so they keep their order and get consecutive IDs.
-  async function addPredicted(predicted) {
-    for (const line of predicted) {
-      const created = await createLine({ ...line, sceneId });
-      setLines((prev) => [...prev, created]);
-    }
-    requestAnimationFrame(() => listEnd.current?.scrollIntoView({ behavior: 'smooth' }));
   }
 
   // update(prev) -> next; works on the latest messages, since replies and added lines arrive after an await.
@@ -376,7 +352,7 @@ export default function ScenePage() {
   }
 
   // A suggestion with the ID of a script line replaces that line (same ID, same place); one with an anchor is inserted
-  // next to that line (insertTarget); the others go to the end of the scene one by one, like predicted lines, so they
+  // next to that line (insertTarget); the others go to the end of the scene one by one, so they
   // keep their order. The message and the scene's lines are tracked here too, since each step depends on the last.
   async function addChatLines(messageIndex, lineIndexes) {
     let message = chatMessages[messageIndex];
@@ -461,27 +437,6 @@ export default function ScenePage() {
         onClose={closeCharacters}
       />
     );
-  }
-
-  // Disabled with an explanation when no LLM is configured in .env.
-  function renderPredictButton() {
-    if (!llms.length) {
-      return (
-        <button type="button" disabled title={t('predictDialog.noLlm')}>
-          ✦ {t('predictDialog.open')}
-        </button>
-      );
-    }
-    return (
-      <button type="button" onClick={openPredict}>
-        ✦ {t('predictDialog.open')}
-      </button>
-    );
-  }
-
-  function renderPredictDialog() {
-    if (!showPredict) return null;
-    return <PredictDialog onPredict={predict} onAdd={addPredicted} onClose={closePredict} />;
   }
 
   function openSettings() {
@@ -606,9 +561,7 @@ export default function ScenePage() {
       {renderError()}
 
       <LineList lines={sceneLines} lineProps={lineProps} onReorder={handleReorder}>
-        <li ref={listEnd} className="list-end">
-          {renderPredictButton()}
-        </li>
+        <li ref={listEnd} className="list-end" />
       </LineList>
 
       {/* Hidden, not removed, while picking: a line typed but not added yet must survive. */}
@@ -618,7 +571,6 @@ export default function ScenePage() {
       {renderBatchBar()}
 
       {renderCharactersDialog()}
-      {renderPredictDialog()}
       {renderBatchDialog()}
       {renderSettingsDialog()}
       {renderTrashDialog()}

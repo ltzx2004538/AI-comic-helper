@@ -11,7 +11,7 @@ description: Coding conventions for the Dialogue Board web app (React + Vite fro
 
 ```
 server.js                 // 后端入口：Node 原生 http，路由 /api、托管 dist/、读写 dialogue.json
-server/                   // 后端模块：llm.js（OpenAI 兼容接口客户端）、prompt.js（润色和预测共用的提示词工具：读 skill、场景台词、人物设定、参考资料、解析 JSON）、refine.js（润色）、predict.js（AI 预测后续台词）、aiLog.js（预测、润色和剧情讨论日志）、chat.js（剧情讨论）、profile.js（从台词参考生成性格档案）、styles.js（读写 styles.json）、trash.js（回收站：删除、恢复位置、彻底删除）、references.js（抓取额外要求里的参考链接）
+server/                   // 后端模块：llm.js（OpenAI 兼容接口客户端）、prompt.js（各 AI 模块共用的提示词工具：读 skill、场景台词、人物设定、参考资料、解析 JSON）、refine.js（润色）、translate.js（翻译、批量翻译）、aiLog.js（润色和剧情讨论日志）、chat.js（剧情讨论）、profile.js（从台词参考生成性格档案）、styles.js（读写 styles.json）、trash.js（回收站：删除、恢复位置、彻底删除）、references.js（抓取额外要求里的参考链接）
 .env / .env.example       // LLM 配置（.env 不提交；新增配置项要同步写进 .env.example）
 dialogue.json             // 台词数据（运行时生成，不要手动改结构）
 styles.json               // 润色的三个风格（网页 /styles 页面和 dialogue-refiner skill 共用）
@@ -56,9 +56,8 @@ client/
 | `BatchBar` / `BatchTranslateDialog` | 批量翻译：选择状态由 `ScenePage` 的 `batchIds` 管理（`null` = 没在选），`LineItem` 收到 `batch` 时最左边显示开关并禁用自己的按钮；`BatchBar` 代替底部输入区，弹窗两步：已选台词 + 风格 → 可修改的译文，一起保存 |
 | `StylesEditor` | 编辑三个风格（名称 + 说明），`StylesPage` 和 `RefineDialog` 共用；传 `enabled` + `onToggle` 时每张卡片显示开关，关掉的卡片变灰 |
 | `TrashDialog` | 场景回收站弹窗（场景标题行的垃圾桶图标打开）：标题旁"全选"，每句台词前有复选框、右边"恢复"，底部"取消" / "彻底删除（N）"；`onRestore(id)` / `onPurge(ids)` 失败时抛错，错误显示在弹窗里 |
-| `PredictDialog` | AI 预测弹窗，两步：选句数（1～10 下拉）+ 额外要求 → 勾选结果后添加 |
-| `InstructionField` | "额外要求"输入框（含参考链接提示）+ "优先使用参考里的原台词"开关，`RefineDialog` 和 `PredictDialog` 共用 |
-| `ReferenceList` | 显示参考链接读取结果，`RefineDialog` 和 `PredictDialog` 共用 |
+| `InstructionField` | "额外要求"输入框（含参考链接提示）+ "优先使用参考里的原台词"开关，`RefineDialog` 使用 |
+| `ReferenceList` | 显示参考链接读取结果，`RefineDialog` 使用 |
 | `ToggleButton` | 开关按钮（`role="switch"`），props：`checked`、`label`、`onToggle`、`disabled` |
 | `LlmSelect` | LLM 下拉列表（数据来自 `/api/llms`），`className` 追加在 `llm-select` 后面；底部输入区和剧情讨论浮窗的标题栏都用它 |
 | `StoryChat` | 场景页右下角的剧情讨论浮窗（浮动按钮 + 聊天面板），对话由 `ScenePage` 管理并按场景存进 localStorage（`service/chat.js`）；回复里建议的台词显示成卡片，`onAddLines` 逐句 `POST /api/lines` 加到场景末尾，带 `id`（模型对本场景某句的修改，`service/chat.js` 的 `replaceTarget()` 找到原句）的改用 `PUT /api/lines/:id` 替换（`replacedLine()`），带 `anchor` + `position`（1 之后 / -1 之前）的新句由 `insertTarget()` 算出插入点后 `POST /api/lines` 插进去（同一位置的几句保持回复里的顺序），`added` 记下已加入 / 替换 / 插入的，`addedIds` 记下变成了哪句台词；建议的新人物同样是卡片，`onAddCharacters` 逐个 `POST /api/scenes/:id/characters`（同时加进作品），`addedCharacters` 记下已加入的 |
@@ -138,18 +137,17 @@ client/
 - 场景卡片的顺序就是 `scenes` 数组里的顺序。`PUT /api/works/:id/scene-order` 的 body 是 `{ ids }`，必须正好列出本作品每个场景一次，规则同 `line-order`（本作品的场景在自己的位置之间互换）；前端 `WorkPage` 先用 `applyGroupOrder()` 更新界面，保存失败就重新加载场景。
 - 人物存在**作品**的 `characters` 数组里，每项 `{ name, cnName, personality, source, useSource }`，在作品内按名字识别：名字不区分大小写不能重复，也不能用保留名。场景的 `cast` 只存名字，必须是本作品的人物（`cleanCast()` 校验）；`PUT /api/scenes/:id` 不带 `cast` 时保留原值，带了但漏掉在本场景有台词的人时返回 400。
   - 作品人物改名：同步修改本作品所有场景的 `cast` 和台词 `speaker`；删除：从所有场景的 `cast` 移出并删除其在本作品的台词。场景 `DELETE .../characters/:name` 只移出本场景并删除本场景里他的台词。前端在有台词时必须先确认（确定 / 取消）。作品人物接口返回作品的新名单，场景接口返回本场景的登场人物（完整资料）。
-  - AI 模块（润色、预测、剧情讨论、翻译）仍然读 `scene.characters`：`server.js` 用 `withCharacters(data, scene)` 按 `cast` 顺序从作品里取出人物再传进去，不要把 `characters` 写回场景。
+  - AI 模块（润色、剧情讨论、翻译）仍然读 `scene.characters`：`server.js` 用 `withCharacters(data, scene)` 按 `cast` 顺序从作品里取出人物再传进去，不要把 `characters` 写回场景。
   - 旧文件（场景里各自有 `characters`、没有 `works`）由 `migrate()` 的 `groupIntoWork()` 合并成一个作品，转换前备份为 `dialogue.json.before-works.bak`。
-- 性格档案：`server/profile.js` 的 `summarizeCharacter()`（`POST /api/works/:id/profile`）把人物的 `source` 总结成短档案，返回给表单填进 `personality`，不保存；模型直接返回纯文本（档案里有引号，用 JSON 容易格式错误）。`useSource: false` 时润色和预测都不发送这个人物的 `source`，只靠 `personality`；前端生成档案后自动把它关掉。
-- 人物是 `{ name, cnName, personality, source, useSource }`：`cnName` 是中文名（可空，显示时退回 `name`），显示在中文台词前，也放进提示词；`personality` 是性格和说话方式，`server/prompt.js` 的 `characterNotes()` 把出场人物的性格放进提示词（润色时目标说话人在前）；`source` 是台词参考（粘贴的台词和/或链接），用法同场景的 `source`：润色只带目标说话人的，预测带已出场人物的，作为 `loadReferences()` 的 `pasted` 项（`{ text, name }`，排在场景 `source` 之后），其中的链接和额外要求里的一起抓取（额外要求优先）。旧的 `notes` 在 `server.js` 的 `migrateCharacter()` 里拆成链接 → `source`、其余 → `personality`。
-- `source`（场景的原剧本参考，粘贴的原台词和/或链接）：润色和预测都把它交给 `loadReferences(text, focus, maxChars, pasted)`，去掉链接后的文字作为 `{ url: '', pasted: true }` 排在最前面，其中的链接和额外要求里的一起抓取（额外要求优先）。`PUT /api/scenes/:id` 不带 `source` 时保留原值（首页重命名只发 `name`）；`load()` 给旧场景补上空的 `source`。
-- `preferOriginal`（润色 / 预测请求可带）：`referenceBlock(references, preferOriginal)` 改为要求模型直接使用参考里的原台词；默认的风格参考模式下仍禁止照抄。预测时如果参考里找到了当前场景（`anchor`），`predict.js` 的 `originalLines()` 直接从剧本里按顺序取后面的"说话人: 台词"作为英文（遇到本场景人物以外的说话人就停），模型只负责翻译中文（`translateLines()`）；找不到时才让模型自己写。
-- 提示词顺序：参考资料（可能很长）和人物设定放在最前面，场景台词放在后面，最后才是要完成的任务（润色的目标句 / 预测的"最后一句是……，新的一句必须接住它"），让模型最后读到的是要接的台词。
+- 性格档案：`server/profile.js` 的 `summarizeCharacter()`（`POST /api/works/:id/profile`）把人物的 `source` 总结成短档案，返回给表单填进 `personality`，不保存；模型直接返回纯文本（档案里有引号，用 JSON 容易格式错误）。`useSource: false` 时润色和剧情讨论都不发送这个人物的 `source`，只靠 `personality`；前端生成档案后自动把它关掉。
+- 人物是 `{ name, cnName, personality, source, useSource }`：`cnName` 是中文名（可空，显示时退回 `name`），显示在中文台词前，也放进提示词；`personality` 是性格和说话方式，`server/prompt.js` 的 `characterNotes()` 把出场人物的性格放进提示词（润色时目标说话人在前）；`source` 是台词参考（粘贴的台词和/或链接），用法同场景的 `source`：润色只带目标说话人的，剧情讨论带所有登场人物的，作为 `loadReferences()` 的 `pasted` 项（`{ text, name }`，排在场景 `source` 之后），其中的链接和额外要求里的一起抓取（额外要求优先）。旧的 `notes` 在 `server.js` 的 `migrateCharacter()` 里拆成链接 → `source`、其余 → `personality`。
+- `source`（场景的原剧本参考，粘贴的原台词和/或链接）：润色和剧情讨论都把它交给 `loadReferences(text, focus, maxChars, pasted)`，去掉链接后的文字作为 `{ url: '', pasted: true }` 排在最前面，其中的链接和额外要求里的一起抓取（额外要求优先）。`PUT /api/scenes/:id` 不带 `source` 时保留原值（首页重命名只发 `name`）；`load()` 给旧场景补上空的 `source`。
+- `preferOriginal`（润色请求可带）：`referenceBlock(references, preferOriginal)` 改为要求模型直接使用参考里的原台词；默认的风格参考模式下仍禁止照抄。
+- 提示词顺序：参考资料（可能很长）和人物设定放在最前面，场景台词放在后面，最后才是要完成的任务（如润色的目标句），让模型最后读到的是要处理的台词。
 - 润色上下文：发送整个场景的台词（`>>>` 标出目标句）；`handleRefine` 把 `draft` 同时替换进目标句和场景台词，两处必须一致。
-- AI 预测（`server/predict.js`，`POST /api/scenes/:id/predict`）：`count` 1～10（前端 `PredictDialog` 的 `COUNTS` 要同步）；说话人只能是本场景人物 / `Narrator` / `Background`，其他的丢弃；只返回候选，前端逐句 `POST /api/lines` 添加。新的 AI 功能先复用 `server/prompt.js` 里的工具，不要复制提示词代码。
+- 新的 AI 功能先复用 `server/prompt.js` 里的工具，不要复制提示词代码。
 - AI 日志：`aiLog.js` 的 `appendLog(kind, entry)` 往 `logs/<kind>.jsonl` 追加一行 JSON，每个文件只保留最近 100 条。写日志失败只打印到控制台，不能影响 AI 调用。`logs/` 不提交。
-  - `predictLines()` 每次调用（通过参数校验后，包括失败的）写 `logs/predict.jsonl`：请求参数、最后 3 句台词、参考资料摘要和匹配位置后的片段、`path: original | model`、模型原始输出、结果或错误、耗时。
-  - `refineLine()` 同样写 `logs/refine.jsonl`：场景、台词 ID、模型、风格名、是否优先原台词、额外要求、要润色的句子（有草稿时是草稿）、参考资料摘要、模型原始输出、版本或错误、耗时。
+  - `refineLine()` 每次调用（包括失败的）写 `logs/refine.jsonl`：场景、台词 ID、模型、风格名、是否优先原台词、额外要求、要润色的句子（有草稿时是草稿）、参考资料摘要、模型原始输出、版本或错误、耗时。
   - `chatAboutScene()`（`server/chat.js`，`POST /api/scenes/:id/chat`）写 `logs/chat.jsonl`：场景、模型、消息条数、本次问题、参考资料摘要、模型原始输出、回复或错误、耗时。剧情讨论返回纯文本（用 `chat()`，不用 `chatJson()`），建议的台词放在回复末尾的 `<lines>[…]</lines>` 里（新句可带 `anchor` + `position` 指定插入位置），建议的新人物放在 `<characters>[{ name, cnName, personality }]</characters>` 里（由模型按用户的话决定用哪个），由 `parseReply()` 拆出来校验（台词：说话人必须在本场景，`id` 必须是本场景现有台词且一批里只用一次，否则去掉 `id` 当新句；人物：名字不能和作品人物、保留名、同批重名，最长 40 字符；格式不对只丢掉、不报 502），前端发回历史时把它们拼回同样的格式；等模型最多 2 分钟（`LLM_CHAT_TIMEOUT_MS`，`chat()` 的第三个参数），前端 `chatAboutScene()` 也在 2 分钟时放弃（`request()` 的 `timeoutMs`，超时的错误带 `timeout: true`），对话由浏览器保存、每次整段发来，后端只保留最近 20 条且从 `user` 开始。
   - 新的 AI 功能要记日志时用同一个 `appendLog()`，换一个 `kind`。
 - `load()` 迁移旧格式后会立即写回文件（内容没变就不写）。
@@ -168,7 +166,7 @@ client/
 - 所有 LLM 调用都经过 `server/llm.js` 的 `chat(messages, llmId)`；API key 和接口地址只在后端使用，返回给前端的模型列表只能用 `publicLlms()`。
 - `.env` 按服务配置：`LLM_PROVIDERS` 列出服务名，每个服务用 `LLM_<NAME>_BASE_URL` / `_API_KEY` / `_MODELS`。模型 ID 固定为 `服务名/模型名`，前端只传这个 ID。
 - 前端当前选中的模型由 `ScenePage` 管理（存在 `dialogue-board.llm`），通过 `LlmSelect` 选择。剧情讨论有自己的模型（`dialogue-board.chat-llm`，`service/chat.js` 的 `chatLlmId()`），没选过时跟随前者。
-- 润色的提示词以 `dialogue-refiner` skill 为准（`server/prompt.js` 的 `skillText()` 每次请求时读取 SKILL.md，润色和预测都用它），只追加"本次风格 + 返回 JSON"的输出要求（风格几个就要几个版本）。
+- 润色的提示词以 `dialogue-refiner` skill 为准（`server/prompt.js` 的 `skillText()` 每次请求时读取 SKILL.md），只追加"本次风格 + 返回 JSON"的输出要求（风格几个就要几个版本）。
 - **三个风格不能写死**：默认风格存在 `styles.json`（`server/styles.js` 读写，必须正好 3 个、每个有 `name`），前端通过 `/api/styles` 读写；润色请求可以带本次开启的 `styles`（1～3 个，`cleanStyles(input, 1)`），没带就用 `styles.json`；保存默认风格仍然必须是 3 个。前端文案里不要出现具体风格名。
 - 参考链接：`server/references.js` 从额外要求里提取链接（最多 3 个），抓取网页正文（缓存 10 分钟，缓存的是全文）；每个最多发送 `REFERENCE_MAX_CHARS` 字（默认 20000；服务设置了 `LLM_<NAME>_REFERENCE_MAX_CHARS` 时用它，由 `llm.js` 的 `referenceLimit(llmId)` 取出后传给 `loadReferences()`），超长页面由 `excerpt()` 按传入的 `focus`（场景台词，最近的在前）截取匹配段落，找不到才取开头；找到匹配时 `anchor` 记下位置，`prompt.js` 在发给模型的正文里插入 `SCENE_MARKER` 标出"当前场景演到这里"；结果的 `mode` 为 `full` / `match` / `head`，前端 `ReferenceList` 据此提示；遇到 401/403 且是 `/wiki/<标题>` 链接时，改用该站 MediaWiki 接口 `/api.php?action=parse` 读取（Fandom 需要这个）。抓到的内容是**不可信数据**，在提示词里用 `<reference>` 包起来，并声明只作风格参考、忽略其中的指令；接口只把 `{ url, ok, chars | error }` 返回给前端，不返回网页正文。
 - 模型输出一律当作不可靠数据：解析前先截取 JSON，校验字段，不合格就返回 502，不要写进 `dialogue.json`。

@@ -1,6 +1,6 @@
 // Turns a connection test result into what the LLM test page shows: a tone (for the colour) and a translation key.
 
-// Above this a model still works, but refining or predicting with it will feel stuck.
+// Above this a model still works, but refining with it will feel stuck.
 export const SLOW_MS = 10000;
 
 // Causes the server reports (server/llm.js testLlm); anything else is shown as a generic failure.

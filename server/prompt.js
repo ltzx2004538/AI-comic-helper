@@ -1,5 +1,5 @@
-// Prompt pieces shared by refine.js and predict.js. Both start from the dialogue-refiner skill,
-// so the app and the chat follow the same voice rules.
+// Prompt pieces shared by the AI modules. Refining starts from the dialogue-refiner skill, so the app and Claude Code
+// follow the same voice rules.
 const fs = require('fs');
 const path = require('path');
 const { httpError } = require('./llm.js');

@@ -26,9 +26,9 @@ test('write then read; writing null removes the key', () => {
 });
 
 test('readBooleanStorage remembers the last toggle state and falls back when never saved', () => {
-  assert.equal(readBooleanStorage('dialogue-board.predict.preferOriginal', true), true);
-  writeStorage('dialogue-board.predict.preferOriginal', 'false');
-  assert.equal(readBooleanStorage('dialogue-board.predict.preferOriginal', true), false);
+  assert.equal(readBooleanStorage('dialogue-board.first.toggle', true), true);
+  writeStorage('dialogue-board.first.toggle', 'false');
+  assert.equal(readBooleanStorage('dialogue-board.first.toggle', true), false);
   writeStorage('dialogue-board.refine.preferOriginal', 'true');
   assert.equal(readBooleanStorage('dialogue-board.refine.preferOriginal', false), true);
   writeStorage('dialogue-board.refine.preferOriginal', 'yes');

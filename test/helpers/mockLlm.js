@@ -5,22 +5,10 @@ const http = require('http');
 // Answers the way a well-behaved model would, based on the output rules the app put in the system prompt.
 // last: the latest message's content (the writer's question in a story chat).
 function autoReply(system, last = '') {
-  let match = system.match(/Write exactly (\d+) version/);
+  const match = system.match(/Write exactly (\d+) version/);
   if (match) {
     const versions = Array.from({ length: Number(match[1]) }, (_, i) => ({ cn: `中文版本${i + 1}`, en: `English version ${i + 1}` }));
     return JSON.stringify({ versions });
-  }
-  match = system.match(/with exactly (\d+) string/);
-  if (match) return JSON.stringify({ cn: Array.from({ length: Number(match[1]) }, (_, i) => `译文${i + 1}`) });
-  match = system.match(/Write exactly (\d+) new line/);
-  if (match) {
-    const speakers = system.match(/speaker must be one of: (.+?)\.\n/)[1].split(', ');
-    const lines = Array.from({ length: Number(match[1]) }, (_, i) => ({
-      speaker: speakers[i % 2],
-      cn: `预测${i + 1}`,
-      en: `Predicted line ${i + 1}`,
-    }));
-    return JSON.stringify({ lines });
   }
   if (/voice profile/.test(system)) return '性格：冷静、克制\n说话方式：句子短';
   if (/^Translate only/.test(system)) {

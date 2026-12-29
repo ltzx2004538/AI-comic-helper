@@ -10,7 +10,7 @@ const SCROLL_STEP = 12;
 // The scene's lines, reordered by dragging a row's grip (pointer events, so it works with a mouse, a pen or a finger)
 // or by focusing the grip and pressing the arrow keys.
 // lineProps: passed to every LineItem. onReorder(ids): the scene's line IDs in the new order.
-// children: rows shown after the lines (the predict button).
+// children: rows shown after the lines (the scroll target at the end).
 export default function LineList({ lines, lineProps, onReorder, children }) {
   const { t } = useTranslation();
   // { from, to } while a row is dragged: from is its index, to the insertion index (0..lines.length).

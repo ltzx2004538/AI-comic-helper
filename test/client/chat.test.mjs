@@ -108,7 +108,7 @@ test("chatLlmId: the chat's own model wins; unset or removed from .env, it follo
   assert.equal(chatLlmId(llms, null, 'gemini/flash'), 'gemini/flash');
   assert.equal(chatLlmId(llms, 'groq/removed', 'gemini/flash'), 'gemini/flash');
   assert.equal(chatLlmId([], 'gemini/pro', undefined), undefined);
-  // Separate from the page's dialogue-board.llm, so picking a chat model doesn't change refining or predicting.
+  // Separate from the page's dialogue-board.llm, so picking a chat model doesn't change refining.
   assert.equal(CHAT_LLM_STORAGE_KEY, 'dialogue-board.chat-llm');
 });
 

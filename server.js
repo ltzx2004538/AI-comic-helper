@@ -20,7 +20,6 @@ const { startImageCleaning } = require('./server/aiImageClean.js');
 const { startImageLog } = require('./server/aiImageLog.js');
 const { chatAboutScene } = require('./server/chat.js');
 const { publicLlms, testLlm } = require('./server/llm.js');
-const { predictLines } = require('./server/predict.js');
 const { summarizeCharacter } = require('./server/profile.js');
 const { refineLine } = require('./server/refine.js');
 const { cleanStyles, loadStyles, saveStyles } = require('./server/styles.js');
@@ -179,7 +178,7 @@ function readBody(req) {
   });
 }
 
-// source: the scene's original script, pasted text and/or links; sent to the LLM as a reference when refining or predicting.
+// source: the scene's original script, pasted text and/or links; sent to the LLM as a reference when refining or in the story chat.
 // Left out of the result when the body has none, so renaming alone keeps the saved source.
 function cleanScene(body) {
   const name = String(body.name || '').trim();
@@ -518,20 +517,6 @@ async function handleProfile(req, res) {
   send(res, 200, await summarizeCharacter({ character, llmId: body.llm || undefined }));
 }
 
-async function handlePredict(req, res, data, scene) {
-  if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
-  const body = await readBody(req);
-  const result = await predictLines({
-    scene,
-    sceneLines: data.lines.filter((l) => l.sceneId === scene.id),
-    count: Number(body.count),
-    instruction: String(body.instruction || '').trim(),
-    llmId: body.llm || undefined,
-    preferOriginal: body.preferOriginal === true,
-  });
-  send(res, 200, result);
-}
-
 // Story chat: body.messages is the whole conversation kept by the browser; resolves to { reply, lines, characters, references }.
 // lines are suggested lines the writer may add with POST /api/lines, characters suggested new characters for
 // POST /api/scenes/:id/characters; nothing is saved here.
@@ -688,13 +673,6 @@ async function handleApi(req, res, url) {
 
   const works = url.pathname.match(/^\/api\/works(?:\/([^/]+))?$/);
   if (works) return handleWorks(req, res, data, works[1] && decodeURIComponent(works[1]));
-
-  const predict = url.pathname.match(/^\/api\/scenes\/([^/]+)\/predict$/);
-  if (predict) {
-    const scene = data.scenes.find((s) => s.id === decodeURIComponent(predict[1]));
-    if (!scene) return send(res, 404, { error: `scene ${predict[1]} not found` });
-    return handlePredict(req, res, data, withCharacters(data, scene));
-  }
 
   const batchTranslate = url.pathname.match(/^\/api\/scenes\/([^/]+)\/translate$/);
   if (batchTranslate) {

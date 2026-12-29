@@ -1,4 +1,4 @@
-// One JSON line per AI call in logs/<kind>.jsonl (predict, refine), for checking afterwards what the model saw
+// One JSON line per AI call in logs/<kind>.jsonl (refine, chat), for checking afterwards what the model saw
 // and returned. Only the latest MAX_ENTRIES per file are kept so the logs never grow without limit.
 const fs = require('fs');
 const path = require('path');

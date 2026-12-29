@@ -156,3 +156,16 @@ test('every refine is logged with what was sent and what came back, including fa
   assert.match(failed.error, /429/);
   assert.equal(failed.versions, undefined);
 });
+
+test('the log keeps only the latest 100 entries', async () => {
+  for (let i = app.readLog('refine').length; i < 103; i += 1) {
+    await app.api('POST', '/api/lines/L002/refine', { instruction: `run ${i}` });
+  }
+  const log = app.readLog('refine');
+  assert.equal(log.length, 100);
+  assert.equal(log.at(-1).instruction, 'run 102');
+});
+
+test('AI predict is gone: its address answers 404', async () => {
+  assert.equal((await app.api('POST', '/api/scenes/S001/predict', { count: 1 })).status, 404);
+});

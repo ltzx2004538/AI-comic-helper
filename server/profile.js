@@ -1,5 +1,5 @@
 // Turns a character's line reference (quote pages, transcripts, pasted lines) into a short voice profile, once.
-// Refining and predicting then send the profile instead of the whole reference, which saves most of the tokens.
+// Refining and the story chat then send the profile instead of the whole reference, which saves most of the tokens.
 const { chat, httpError, referenceLimit } = require('./llm.js');
 const { loadReferences } = require('./references.js');
 const { publicReferences } = require('./prompt.js');

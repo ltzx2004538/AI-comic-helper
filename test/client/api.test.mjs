@@ -80,7 +80,7 @@ test('lines and line order', async () => {
   assert.deepEqual([last().method, last().url, last().body], ['PUT', '/api/scenes/S001/line-order', { ids: ['L002', 'L001'] }]);
 });
 
-test('refine and predict pass the options the dialogs collect', async () => {
+test('refine and translate pass the options the dialogs collect', async () => {
   const styles = [{ name: 'A', description: '' }];
   await api.refineLine('L002', { draft: { cn: 'x', en: 'y' }, instruction: 'i', styles, llm: 'mock/a', preferOriginal: true });
   assert.equal(last().url, '/api/lines/L002/refine');
@@ -91,9 +91,6 @@ test('refine and predict pass the options the dialogs collect', async () => {
   await api.translateLines('S001', { ids: ['L001'], instruction: '简短', llm: 'mock/a' });
   assert.deepEqual([last().method, last().url], ['POST', '/api/scenes/S001/translate']);
   assert.deepEqual(last().body, { ids: ['L001'], instruction: '简短', llm: 'mock/a' });
-  await api.predictLines('S001', { count: 3, instruction: '', llm: 'mock/a', preferOriginal: false });
-  assert.equal(last().url, '/api/scenes/S001/predict');
-  assert.deepEqual(last().body, { count: 3, instruction: '', llm: 'mock/a', preferOriginal: false });
 });
 
 test('story chat sends the whole conversation and the model', async () => {

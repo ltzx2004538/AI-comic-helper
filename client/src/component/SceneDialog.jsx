@@ -6,7 +6,7 @@ import { useTranslation } from '../translation/index.jsx';
 const EMPTY = { name: '', source: '', cast: [] };
 
 // Create or edit a scene: name (required) + source, the scene's original script (pasted lines and/or links)
-// that the server sends to the LLM as a reference when refining or predicting, + the cast picked from the work.
+// that the server sends to the LLM as a reference when refining or in the story chat, + the cast picked from the work.
 // characters: the work's characters to pick from. lockedNames: people with lines in the scene; they stay ticked,
 // because taking them out also deletes their lines (done from the characters dialog, which asks first).
 // onConfirm({ name, source, cast }); the parent closes the dialog.

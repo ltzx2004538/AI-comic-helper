@@ -87,11 +87,6 @@ export const translateLine = (id, { draft, to, llm }) =>
 export const translateLines = (sceneId, { ids, instruction, llm }) =>
   request('POST', `/api/scenes/${encodeURIComponent(sceneId)}/translate`, { ids, instruction, llm });
 
-// Predicts the next count (1-10) lines of a scene; nothing is saved.
-// Resolves to { lines: [{ speaker, cn, en }], references: [{ url, ok, chars?, error? }] }.
-export const predictLines = (sceneId, { count, instruction, llm, preferOriginal }) =>
-  request('POST', `/api/scenes/${encodeURIComponent(sceneId)}/predict`, { count, instruction, llm, preferOriginal });
-
 export const fetchStyles = () => request('GET', '/api/styles');
 export const updateStyles = (styles) => request('PUT', '/api/styles', { styles });
 

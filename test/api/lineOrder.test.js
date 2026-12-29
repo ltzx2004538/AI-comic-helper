@@ -31,7 +31,7 @@ test("other scenes' lines keep their place in the file and IDs never change", as
   assert.equal(data.lines.find((l) => l.id === 'L001').en, 'You are late again tonight.');
 });
 
-test('the new order is what GET /api/lines returns, so refine and predict see it too', async () => {
+test('the new order is what GET /api/lines returns, so refine and the story chat see it too', async () => {
   const { body } = await app.api('GET', '/api/lines');
   assert.deepEqual(
     body.filter((l) => l.sceneId === 'S001').map((l) => l.id),

@@ -59,7 +59,7 @@ async function startApp(options = {}) {
   const files = {
     data: path.join(dir, 'dialogue.json'),
     styles: path.join(dir, 'styles.json'),
-    log: path.join(dir, 'logs', 'predict.jsonl'),
+    log: path.join(dir, 'logs', 'refine.jsonl'),
   };
   const data = options.data === undefined ? seedData() : options.data;
   if (options.raw !== undefined) fs.writeFileSync(files.data, options.raw);
@@ -120,8 +120,8 @@ async function startApp(options = {}) {
     llm,
     files,
     readData: () => JSON.parse(fs.readFileSync(files.data, 'utf8')),
-    // kind: 'predict', 'refine' or 'chat' (logs/<kind>.jsonl).
-    readLog: (kind = 'predict') =>
+    // kind: 'refine' or 'chat' (logs/<kind>.jsonl).
+    readLog: (kind = 'refine') =>
       fs
         .readFileSync(path.join(path.dirname(files.log), `${kind}.jsonl`), 'utf8')
         .split('\n')

@@ -1,6 +1,6 @@
 # AI dialog
 
-本项目用于电影化人物对白的润色，角色由用户自己定义（人物设定见网页里各场景的登场人物）。包含两部分：对话里直接润色台词的 skill，以及本地的台词管理网页 Dialogue Board（写台词、AI 润色、AI 预测后续台词）。
+本项目用于电影化人物对白的润色，角色由用户自己定义（人物设定见网页里各场景的登场人物）。包含两部分：对话里直接润色台词的 skill，以及本地的台词管理网页 Dialogue Board（写台词、AI 润色、批量翻译、和 AI 讨论剧情）。
 
 ## 通用规则
 
@@ -10,7 +10,7 @@
 - 功能有变化时同步更新 `prd/dialogue-board-prd.md` 和 `README.md`；做完的计划项在 `plans/dialogue-board-plans.md` 里勾掉，发现的遗留问题记进去。
 - 人物、风格、台词都是用户数据，代码、文档和 skill 里不要写死具体作品或人物。
 - **写新功能（或改已有功能的行为）必须同时写对应的测试**，放在 `test/api/`（后端接口）或 `test/client/`（前端 service、文案）下，`npm.cmd test` 全部通过才算完成。
-  - 需要外部 AI 的功能（润色、预测、生成性格等）**不调用真实模型**：用 `test/helpers/mockLlm.js` 的假 LLM，它按提示词自动给出假回复，也可以用 `queueReply()` 指定下一次的回复或错误（如 429、格式不对的 JSON），这样测试不花额度。
+  - 需要外部 AI 的功能（润色、翻译、剧情讨论、生成性格等）**不调用真实模型**：用 `test/helpers/mockLlm.js` 的假 LLM，它按提示词自动给出假回复，也可以用 `queueReply()` 指定下一次的回复或错误（如 429、格式不对的 JSON），这样测试不花额度。
   - 测试用 `test/helpers/app.js` 的 `startApp()` 启动真实的 `server.js`，数据、风格、日志都放在临时目录，不读真实的 `.env`，不碰 `dialogue.json`。
 
 ## 技术栈
@@ -34,7 +34,7 @@
 | `npm.cmd test` | 跑全部测试（Node 自带的 `node:test`，不需要额外依赖），推送前必须通过 |
 
 - 开发时两个进程保持运行，改代码不用手动重启；只有改了 `.env`、`package.json`、`vite.config.js` 才需要重启。
-- AI 日志在 `logs/`：预测 `predict.jsonl`、润色 `refine.jsonl`（各保留最近 100 次），分析预测或润色失败时先看它们。
+- AI 日志在 `logs/`：润色 `refine.jsonl`、剧情讨论 `chat.jsonl`（各保留最近 100 次），分析润色或讨论失败时先看它们。
 
 ## 开发约束
 
