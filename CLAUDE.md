@@ -14,6 +14,7 @@
   - 测试用 `test/helpers/app.js` 的 `startApp()` 启动真实的 `server.js`，数据、风格、日志都放在临时目录，不读真实的 `.env`，不碰 `dialogue.json`。
 
 - **Git 只放代码、文档、脚本**。测试数据、图片、模型、LLM 文件和用户数据（台词、风格、服装设定、LoRA 列表、提示词、任务和结果）只留在本机。`image/` 在 `.gitignore` 里默认全部忽略，要进 Git 的位置逐个放行；提交前看一遍暂存的文件名。
+- 用户要安装本项目时照 `INSTALL_CLAUDE.md` 执行；安装步骤、依赖或模型有变化时同步更新它和 `README.md`。
 - 制作或修改服装设定用 `costume-pack` skill。
 
 ## 技术栈

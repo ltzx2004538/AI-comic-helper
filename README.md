@@ -1,5 +1,7 @@
 # AI-comic-helper
 
+[功能](#功能) · [安装](#安装) · [配置](#配置) · [运行](#运行) · [调试](#调试) · [测试](#测试) · [让 Claude Code 帮你安装](INSTALL_CLAUDE.md)
+
 在本机运行的漫画制作助手，由两部分组成：**台词管理**（Dialogue Board，写和润色人物对白）和**画质增强**（`image/`，用本机显卡修图）。
 
 台词管理按"作品 → 场景 → 台词"管理，角色由你自己定义。每句台词同时保存中文和英文，可以调用大模型（LLM）润色、翻译，或者讨论剧情、续写台词。
@@ -32,10 +34,25 @@
 
 ## 环境要求
 
+台词管理：
+
 - [Node.js](https://nodejs.org/) **20.12 或更高版本**：后端用到了内置的 `process.loadEnvFile` 和 `fetch`。开发时的自动重启用的是 `node --watch`。
 - 至少一个 **OpenAI 兼容接口**的 LLM 服务，例如 Google AI Studio 的 Gemini（有免费额度）、Groq、OpenRouter，或者本地运行的 Ollama / LM Studio。没有配置 LLM 时，网页的其他功能照常可用，只是不能使用 AI 功能。
 
+画质增强（可选，不装不影响台词管理）：
+
+- Windows，NVIDIA 显卡。目前只在 16 GB 显存（RTX 4080）上用过。
+- 约 70 GB 空闲空间（模型约 49 GB，另加 ComfyUI）。
+- Python 3，用来建独立环境。
+- 非离线模式需要装好并登录 [Claude Code](https://claude.com/claude-code)，由它看图；离线模式不需要。
+
 ## 安装
+
+**用 Claude Code 安装**：克隆后在项目文件夹里打开 Claude Code，说"按 INSTALL_CLAUDE.md 安装"。它会先检查环境，下载前会问你，API key 由你自己填。
+
+**自己安装：**
+
+### 1. 台词管理
 
 ```bash
 git clone https://github.com/ltzx2004538/AI-comic-helper.git
@@ -44,6 +61,22 @@ npm install
 ```
 
 > Windows PowerShell 如果禁止运行 `.ps1` 脚本，把下文所有的 `npm` 换成 `npm.cmd`、`npx` 换成 `npx.cmd`。
+
+### 2. 画质增强（可选）
+
+1. 下载 [ComfyUI v0.50.0](https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.50.0) 的 `ComfyUI_windows_portable_nvidia.7z`，解压到 `image/mvp/`。不用装自定义节点，也不用手动启动它。
+2. 建 Python 环境：
+
+   ```bash
+   cd image/mvp
+   python -m venv tools/psdenv
+   tools/psdenv/Scripts/python.exe -m pip install numpy opencv-python-headless pillow
+   ```
+
+3. 下载模型，放进 `image/mvp/models/` 的对应子文件夹。文件清单、来源和用途见 [INSTALL_CLAUDE.md 的 3.3](INSTALL_CLAUDE.md#33-模型)。下载前先看各模型的许可。
+4. 在 `.env` 里填 `AI_IMAGE_DIR`（`image/mvp` 的完整路径）。要用离线模式再填 `AI_IMAGE_PRIVATE_DIR`，必须在本项目外面。
+
+> 现状：**手动修图**用 MiniMax H3-Image。服装特化修复、材质提升、重点修复的代码还在用 Qwen-Image 2.1，没有下载这个模型时不能用，计划换成 MiniMax。
 
 ## 配置
 
@@ -87,13 +120,6 @@ npm start
 
 然后打开 http://localhost:3000 。
 
-**启动不了时**：
-
-| 现象 | 原因 | 解决 |
-| --- | --- | --- |
-| PowerShell 报"无法加载文件 …\npm.ps1，因为在此系统上禁止运行脚本" | PowerShell 里的 `npm` 实际运行的是 `npm.ps1`，被执行策略拦下，还没读到 `package.json` | 改用 `npm.cmd start`；或在 cmd / Git Bash 里运行；或执行一次 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
-| 报 `EADDRINUSE` | 3000 端口已被占用，常见是开发用的 `npm run server:watch` 还开着 | 关掉占用端口的进程，或在 `.env` 里改 `PORT` |
-
 **开发**：前后端改代码后都会自动生效，需要开两个终端：
 
 ```bash
@@ -104,6 +130,40 @@ npm run dev            # 前端：Vite 热更新
 然后打开 http://localhost:5173 。
 
 服务只监听 `127.0.0.1`，只能在本机访问。
+
+## 调试
+
+### 启动不了
+
+| 现象 | 原因 | 解决 |
+| --- | --- | --- |
+| PowerShell 报"无法加载文件 …\npm.ps1，因为在此系统上禁止运行脚本" | PowerShell 里的 `npm` 实际运行的是 `npm.ps1`，被执行策略拦下，还没读到 `package.json` | 改用 `npm.cmd start`；或在 cmd / Git Bash 里运行；或执行一次 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+| 报 `EADDRINUSE` | 3000 端口已被占用，常见是开发用的 `npm run server:watch` 还开着 | 关掉占用端口的进程，或在 `.env` 里改 `PORT` |
+
+### AI 没有结果
+
+1. 先打开"测试连接"页（`/llms`），它会说明是额度用完、key 无效、模型名不对还是连不上。
+2. 看日志，每行一条 JSON，最新的在最后：
+   - `logs/refine.jsonl`：润色。`modelOutput` 是模型的原始回复，`error` 是失败原因，`rejectedOutput` 是格式不对被重试的那次。
+   - `logs/chat.jsonl`：剧情讨论。
+3. 改了 `.env` 要重启服务才生效。
+
+### 修图失败
+
+| 看哪里 | 内容 |
+| --- | --- |
+| 结果卡片 | 失败原因（Claude 没回应、修图引擎出错、超时……） |
+| `image/log/log/ai-image.jsonl` | 每个任务走到哪一步，只留 24 小时 |
+| `image/developer/log/` | 离线模式打开"开发者模式"后的任务记录；`engine.log` 是 ComfyUI 自己的输出，缺模型、显存不够都在这里 |
+
+常见原因：模型文件没放对文件夹或没下完；显存被游戏占用；`AI_IMAGE_DIR` 没填或不是完整路径；离线模式的 `AI_IMAGE_PRIVATE_DIR` 放在了项目里面。
+
+### 单独调试一部分
+
+- 后端：`node --inspect server.js`，在 Chrome 打开 `chrome://inspect` 下断点。
+- 换端口另开一份：PowerShell 里 `$env:PORT=3001; node server.js`。它和 3000 那份读写同一个 `dialogue.json`。
+- 只跑一个测试文件：`node --test test/api/refine.test.js`。
+- 修图程序的参数：`image/mvp/tools/psdenv/Scripts/python.exe image/mvp/scripts/manual_job.py --help`。
 
 ## 测试
 
@@ -132,6 +192,7 @@ server.js          后端入口（Node 原生 http）：/api 接口、托管 dis
 server/            LLM 客户端、提示词、润色、翻译、剧情讨论、参考资料抓取、AI 日志
 client/            前端（React + Vite）：page/ 页面、component/ 组件、service/ 请求与工具、translation/ 中英文案
 image/             修图：mvp/scripts/ 程序、rules/ 内容检查规则、docs/ 文档（说明见 image/README.md）
+INSTALL_CLAUDE.md  给 Claude Code 的安装操作文件
 prd/               产品需求文档
 plans/             开发计划
 test/              测试：api/ 后端接口、client/ 前端、helpers/ 启动服务和假 LLM
