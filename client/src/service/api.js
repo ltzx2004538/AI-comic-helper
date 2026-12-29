@@ -81,6 +81,11 @@ export const refineLine = (id, { draft, instruction, styles, llm, preferOriginal
 export const translateLine = (id, { draft, to, llm }) =>
   request('POST', `/api/lines/${encodeURIComponent(id)}/translate`, { draft, to, llm });
 
+// Batch "translate only": fills the missing language of the scene's lines in ids with one LLM request.
+// instruction: optional style, e.g. "short". Resolves to [{ id, speaker, cn, en, to }] in script order; nothing is saved.
+export const translateLines = (sceneId, { ids, instruction, llm }) =>
+  request('POST', `/api/scenes/${encodeURIComponent(sceneId)}/translate`, { ids, instruction, llm });
+
 // Predicts the next count (1-10) lines of a scene; nothing is saved.
 // Resolves to { lines: [{ speaker, cn, en }], references: [{ url, ok, chars?, error? }] }.
 export const predictLines = (sceneId, { count, instruction, llm, preferOriginal }) =>

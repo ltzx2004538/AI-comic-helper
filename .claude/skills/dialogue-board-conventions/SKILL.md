@@ -53,12 +53,13 @@ client/
 | `CharactersDialog` | 管理人物，`scope`：`'work'`（作品页：作品的全部人物，删除 = 从作品和所有场景删除）或 `'scene'`（场景页：登场人物，多一个"从作品里加入"列表 `others` + `onAddExisting`，删除 = 移出本场景）。编辑永远改作品里的那一份。处理函数失败时抛错，错误显示在弹窗里 |
 | `RefineDialog` | AI 润色弹窗，三步：确认风格（不请求 LLM）→ 选一个版本 → 只显示选中的版本，改中文和英文 → 再次润色或保存 |
 | `TranslateDialog` | 仅翻译弹窗（台词行的翻译图标打开）：打开就翻译，补上缺的那种语言，译文可修改后保存。图标只在 `service/lines.js` 的 `translationTarget(line)` 不为 null（只有一种语言）时显示 |
+| `BatchBar` / `BatchTranslateDialog` | 批量翻译：选择状态由 `ScenePage` 的 `batchIds` 管理（`null` = 没在选），`LineItem` 收到 `batch` 时最左边显示开关并禁用自己的按钮；`BatchBar` 代替底部输入区，弹窗两步：已选台词 + 风格 → 可修改的译文，一起保存 |
 | `StylesEditor` | 编辑三个风格（名称 + 说明），`StylesPage` 和 `RefineDialog` 共用；传 `enabled` + `onToggle` 时每张卡片显示开关，关掉的卡片变灰 |
 | `TrashDialog` | 场景回收站弹窗（场景标题行的垃圾桶图标打开）：标题旁"全选"，每句台词前有复选框、右边"恢复"，底部"取消" / "彻底删除（N）"；`onRestore(id)` / `onPurge(ids)` 失败时抛错，错误显示在弹窗里 |
 | `PredictDialog` | AI 预测弹窗，两步：选句数（1～10 下拉）+ 额外要求 → 勾选结果后添加 |
 | `InstructionField` | "额外要求"输入框（含参考链接提示）+ "优先使用参考里的原台词"开关，`RefineDialog` 和 `PredictDialog` 共用 |
 | `ReferenceList` | 显示参考链接读取结果，`RefineDialog` 和 `PredictDialog` 共用 |
-| `ToggleButton` | 开关按钮（`role="switch"`），props：`checked`、`label`、`onToggle` |
+| `ToggleButton` | 开关按钮（`role="switch"`），props：`checked`、`label`、`onToggle`、`disabled` |
 | `LlmSelect` | LLM 下拉列表（数据来自 `/api/llms`），`className` 追加在 `llm-select` 后面；底部输入区和剧情讨论浮窗的标题栏都用它 |
 | `StoryChat` | 场景页右下角的剧情讨论浮窗（浮动按钮 + 聊天面板），对话由 `ScenePage` 管理并按场景存进 localStorage（`service/chat.js`）；回复里建议的台词显示成卡片，`onAddLines` 逐句 `POST /api/lines` 加到场景末尾，带 `id`（模型对本场景某句的修改，`service/chat.js` 的 `replaceTarget()` 找到原句）的改用 `PUT /api/lines/:id` 替换（`replacedLine()`），`added` 记下已加入 / 替换的；建议的新人物同样是卡片，`onAddCharacters` 逐个 `POST /api/scenes/:id/characters`（同时加进作品），`addedCharacters` 记下已加入的 |
 
@@ -132,7 +133,7 @@ client/
 
 - 不用数据库，所有数据存在 `dialogue.json`：`{ nextWorkNumber, nextSceneNumber, nextLineNumber, works: [{ id, name, characters: [{ name, cnName, personality, source, useSource }] }], scenes: [{ id, workId, name, source, cast: [name] }], lines: [{ id, sceneId, speaker, cn, en }], trash: [{ ...台词, deletedAt, after }] }`。层级是作品 → 场景 → 台词，都用 ID 关联、保持扁平，不要互相嵌套。**台词字段固定是 `cn`（中文）和 `en`（英文），不要用 `text` / `translation` 这类字段**；两者至少一个非空。旧的 `{ text, translation }` 在 `server.js` 的 `migrateLine()` 里自动转换。底部输入框用 `service/lines.js` 的 `splitByLanguage()` 按是否含中文决定存进哪个字段。台词通过 `sceneId` 关联场景，保持扁平结构，不要把台词嵌套进场景。
 - 回收站（`server/trash.js`）：`DELETE /api/lines/:id` 不真删，而是 `trashLine()` 移进 `data.trash`，记下 `deletedAt` 和删除时的上一句 `after`；`POST /api/scenes/:id/trash/:lineId/restore` 由 `restoreLine()` 顺着 `after` 放回原位置（说话人不在 `cast` 时加回），返回 `{ line, lines, cast }`，前端用 `service/lines.js` 的 `replaceSceneLines()` 更新；`GET` / `DELETE /api/scenes/:id/trash`（body `{ ids }`）列出 / 彻底删除。读 `data.lines` 的地方（AI、排序、计数）都看不到回收站。**凡是连带删除台词的操作（删作品、删场景、删人物、移出场景）都要用 `removeFromTrash()` 同时清掉回收站里对应的台词；人物改名也要改回收站里的 `speaker`。**
-- 接口统一在 `/api` 下，REST 风格：`/api/works`、`/api/works/:id`、`/api/works/:id/characters[/:name]`（作品人物，GET / POST / PUT / DELETE）、`/api/works/:id/profile`、`/api/scenes`、`/api/scenes/:id`、`/api/lines`、`/api/lines/:id`、`/api/scenes/:id/characters[/:name]`（场景登场人物：GET / POST 加入 / DELETE 移出，没有 PUT），以及调整台词顺序的 `PUT /api/scenes/:id/line-order`、复制场景（带 `source` 和 `characters`，不带台词）的 `POST /api/scenes/:id/copy`、仅翻译的 `POST /api/lines/:id/translate`（`server/translate.js`：提示词只有人物名单和这一句，不读 skill、不用风格和参考资料，返回 `{ cn, en }`，原语言不变；模型优先用 `.env` 的 `LLM_TRANSLATE_MODEL`，见 `llm.js` 的 `translateLlmId()`）。
+- 接口统一在 `/api` 下，REST 风格：`/api/works`、`/api/works/:id`、`/api/works/:id/characters[/:name]`（作品人物，GET / POST / PUT / DELETE）、`/api/works/:id/profile`、`/api/scenes`、`/api/scenes/:id`、`/api/lines`、`/api/lines/:id`、`/api/scenes/:id/characters[/:name]`（场景登场人物：GET / POST 加入 / DELETE 移出，没有 PUT），以及调整台词顺序的 `PUT /api/scenes/:id/line-order`、复制场景（带 `source` 和 `characters`，不带台词）的 `POST /api/scenes/:id/copy`、仅翻译的 `POST /api/lines/:id/translate`（`server/translate.js`：提示词只有人物名单和这一句，不读 skill、不用风格和参考资料，返回 `{ cn, en }`，原语言不变；模型优先用 `.env` 的 `LLM_TRANSLATE_MODEL`，见 `llm.js` 的 `translateLlmId()`）、批量翻译的 `POST /api/scenes/:id/translate`（同一模块的 `translateLines()`：body `{ ids, instruction }`，所有句子合成一次请求，按台词 ID 对应，漏句或重复就 502）。
 - 台词顺序就是 `lines` 数组里的顺序（不是 ID 顺序）。`line-order` 的 body 是 `{ ids }`，必须正好列出本场景每句台词一次；本场景的台词只在自己原来占的位置之间互换，其他场景的台词不动，ID 不变。前端 `service/lines.js` 的 `applyLineOrder()` 用同样的规则先更新界面，保存失败就重新加载台词。
 - 场景卡片的顺序就是 `scenes` 数组里的顺序。`PUT /api/works/:id/scene-order` 的 body 是 `{ ids }`，必须正好列出本作品每个场景一次，规则同 `line-order`（本作品的场景在自己的位置之间互换）；前端 `WorkPage` 先用 `applyGroupOrder()` 更新界面，保存失败就重新加载场景。
 - 人物存在**作品**的 `characters` 数组里，每项 `{ name, cnName, personality, source, useSource }`，在作品内按名字识别：名字不区分大小写不能重复，也不能用保留名。场景的 `cast` 只存名字，必须是本作品的人物（`cleanCast()` 校验）；`PUT /api/scenes/:id` 不带 `cast` 时保留原值，带了但漏掉在本场景有台词的人时返回 400。

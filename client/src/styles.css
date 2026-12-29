@@ -229,6 +229,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.primary, button.danger { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 
 .line.editing { grid-template-columns: 52px 1fr; }
+/* Picking lines for batch translation: the toggle takes a column of its own at the left end. */
+.line.picking { grid-template-columns: auto 52px 1fr auto; }
+.line.picking .toggle-btn { margin-top: 1px; }
 .edit-form, .composer {
   display: flex;
   gap: 8px;
@@ -253,6 +256,10 @@ button.primary, button.danger { background: var(--accent); color: var(--accent-t
   padding: 16px 0 20px;
   border-top: 1px solid var(--border);
 }
+/* display: contents keeps the composer sticky to the page rather than to this wrapper. */
+.composer-slot { display: contents; }
+.composer-slot[hidden] { display: none; }
+.batch-bar { align-items: center; justify-content: center; }
 
 .scene-list-header {
   display: flex;
@@ -474,6 +481,8 @@ textarea.text-input { resize: vertical; min-width: 0; font: inherit; }
   /* Four icons would squeeze the text, so they move under it. */
   .line { grid-template-columns: 52px 1fr; }
   .line-actions, .line .confirm { grid-column: 2; justify-content: flex-end; }
+  .line.picking { grid-template-columns: auto 52px 1fr; }
+  .line.picking .line-actions { grid-column: 3; }
 }
 
 /* Cast management: button pushed to the right end of the scene header. */
@@ -481,6 +490,7 @@ textarea.text-input { resize: vertical; min-width: 0; font: inherit; }
   flex: 1;
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
 }
 .character-list {
   list-style: none;
@@ -595,6 +605,7 @@ textarea.text-input { resize: vertical; min-width: 0; font: inherit; }
   transition: background 0.15s;
 }
 .toggle-btn[aria-checked='true'] { background: var(--accent); }
+.toggle-btn:disabled { cursor: default; }
 .toggle-knob {
   position: absolute;
   top: 2px;

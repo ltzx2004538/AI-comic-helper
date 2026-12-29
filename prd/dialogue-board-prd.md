@@ -145,6 +145,11 @@
   - 不使用风格、额外要求和参考资料，提示词只有人物的中文名 / 性格和这一句，比润色省 token。
   - **优先用便宜的模型**：`.env` 的 `LLM_TRANSLATE_MODEL`（如 `gemini/gemini-3.5-flash-lite`）设置后，翻译总是用这个模型，不管底部选的是哪个；没设置或填的模型不在已配置的列表里时，用底部选中的模型。
   - 译文显示在中文、英文两个输入框里，可以修改后"保存"，或"取消"。对译文不满意时用"润色"修改，翻译窗口不提供重新翻译。
+- **批量翻译**：场景标题行"管理登场人物"左边有"批量翻译"按钮（没有配置 LLM 时不可用），点击后进入选择状态：
+  - 每句台词最左边出现开关，用来选中；已经有中英文的句子开关不可用。台词行原有的按钮（编辑、润色、翻译、复制、删除、拖动手柄）全部禁用。
+  - 底部输入区换成"已选 N 句"、"批量翻译"（没选时不可用）和"取消"；取消后恢复原样，输入框里没提交的内容还在。
+  - 点底部的"批量翻译"打开弹窗：列出已选的台词，可以填写"翻译风格"（可选，例如"简短，美漫"）。点"翻译"后所有句子合成**一次** LLM 请求，每句补上缺的那种语言（中译英和英译中可以混选），模型的选择规则同"仅翻译"。
+  - 返回后逐句显示原句和译文，译文可以修改；"全部保存"写入台词并退出选择状态，"改风格重新翻译"回到上一步，"取消"放弃译文并保留选择。没点保存之前不会修改台词。
 
 ### 5.5 AI 润色
 
@@ -335,6 +340,7 @@ Leon: ……",
 | PUT | `/api/scenes/:id/line-order` | 调整场景内台词的顺序，body：`{ ids }`（本场景每句台词的 ID 各一次，按新顺序）；返回该场景按新顺序排列的台词；ID 不变 |
 | PUT | `/api/works/:id/scene-order` | 调整作品内场景卡片的顺序，body：`{ ids }`（本作品每个场景的 ID 各一次，按新顺序）；本作品的场景只在自己原来占的位置之间互换，其他作品的场景不动，ID 不变；返回本作品按新顺序的场景，ID 不完整或重复返回 400 |
 | POST | `/api/lines/:id/translate` | 仅翻译，body：`{ to, draft?, llm? }`，`to` 为 `cn` 或 `en`（要写的语言，从另一种语言翻译）；`draft`（`{ cn, en }`）可选，翻译这段内容而不是已保存的原句（网页目前不传）；设置了 `LLM_TRANSLATE_MODEL` 时忽略 `llm`；返回 `{ cn, en }`（原语言不变），不会修改数据；原语言为空时返回 400 |
+| POST | `/api/scenes/:id/translate` | 批量翻译，body：`{ ids, instruction?, llm? }`（`ids` 是本场景只有一种语言的台词，`instruction` 是翻译风格）；一次请求补上每句缺的语言，返回 `[{ id, speaker, cn, en, to }]`（按台词顺序，`to` 是新写的语言），不会修改数据；`ids` 为空、不属于本场景或已有两种语言时返回 400，模型漏句或重复时返回 502 |
 | POST | `/api/lines/:id/refine` | 润色，body：`{ draft?, instruction?, styles?, llm?, preferOriginal? }`，返回 `{ versions: [{ cn, en }]（每个风格一个）, references: [{ url, ok, chars?, total?, mode?, error? }] }`，不会修改数据；`instruction` 里的链接会被抓取作为参考；`draft`（`{ cn, en }`）是再次润色时用户修改后的版本（不填则用已保存的原句）；`styles` 是本次开启的 1～3 个风格（不填则用 `styles.json` 的三个）；`llm` 不填时用第一个模型 |
 | POST | `/api/scenes/:id/predict` | AI 预测，body：`{ count, instruction?, llm?, preferOriginal? }`（`count` 为 1～10），返回 `{ lines: [{ speaker, cn, en }], references }`，不会修改数据 |
 | POST | `/api/scenes/:id/chat` | 剧情讨论，body：`{ messages: [{ role: 'user' \| 'assistant', content }], llm? }`（整段对话，最后一条必须是 `user`），返回 `{ reply, lines: [{ id?, speaker, cn, en }], characters: [{ name, cnName, personality }], references }`（`lines` 是建议的台词，最多 10 句，网页逐句 `POST /api/lines` 添加，带 `id` 的是对本场景那句台词的修改，网页用 `PUT /api/lines/:id` 替换；`characters` 是建议的新人物，最多 10 个，网页逐个 `POST /api/scenes/:id/characters` 添加；两者都可能为空），不会修改数据 |
@@ -384,6 +390,7 @@ Leon: ……",
 - [x] 台词列表末尾有"AI 预测"按钮，可选择预测 1～10 句并填写额外要求；结果可勾选后按顺序添加到场景（已用 Gemini 验证）。
 - [x] 作品页的场景卡片显示台词数量和登场人物数量。
 - [x] 鼠标移到台词上时出现编辑、润色、翻译、复制、删除五个图标。
+- [x] 点"批量翻译"可以用开关选中多句台词，填写风格后一次翻译，确认后一起保存。
 - [x] 拖动台词左侧的手柄可以调整顺序，刷新后顺序保持不变。
 - [x] 作品页拖动场景卡片上的手柄可以调整场景顺序，刷新后顺序保持不变。
 - [x] 编辑后 ID 不变；删除需要确认；删除后编号不会被复用。

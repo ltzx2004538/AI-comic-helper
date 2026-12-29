@@ -5,6 +5,7 @@ import { useTranslation } from '../translation/index.jsx';
 import IconButton from './IconButton.jsx';
 import RefineDialog from './RefineDialog.jsx';
 import SpeakerSelect from './SpeakerSelect.jsx';
+import ToggleButton from './ToggleButton.jsx';
 import TranslateDialog from './TranslateDialog.jsx';
 
 // How long the copy button shows a check mark after copying.
@@ -13,7 +14,9 @@ const COPIED_MS = 1500;
 // refineProps: { styles, onRefine, onTranslate }: the first two go to RefineDialog, onTranslate to TranslateDialog.
 // cnNames: { [character name]: Chinese name }, shown before the Chinese text.
 // dragHandleProps: pointer and key handlers for the reorder handle (from LineList); dragClass: the row's drag state class.
-export default function LineItem({ line, speakerProps, cnNames, refineProps, dragHandleProps, dragClass, onUpdate, onDelete }) {
+// batch: { ids, onToggle(id) } while picking lines for batch translation: a toggle comes first and the row's own buttons
+// are disabled; null otherwise.
+export default function LineItem({ line, speakerProps, cnNames, refineProps, batch, dragHandleProps, dragClass, onUpdate, onDelete }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState('view'); // view | edit | confirm | refine | translate
   const [speaker, setSpeaker] = useState(line.speaker);
@@ -27,6 +30,7 @@ export default function LineItem({ line, speakerProps, cnNames, refineProps, dra
     return () => clearTimeout(timer);
   }, [copied]);
 
+  const picking = Boolean(batch);
   const names = speakerNames(line.speaker, cnNames);
 
   function startEdit() {
@@ -70,6 +74,10 @@ export default function LineItem({ line, speakerProps, cnNames, refineProps, dra
     }
   }
 
+  function togglePicked() {
+    batch.onToggle(line.id);
+  }
+
   function askDelete() {
     setMode('confirm');
   }
@@ -100,17 +108,17 @@ export default function LineItem({ line, speakerProps, cnNames, refineProps, dra
 
   function renderRefineButton() {
     if (!isRefinable(line.speaker)) return null;
-    return <IconButton icon="pencil" label={t('line.refine')} onClick={startRefine} />;
+    return <IconButton icon="pencil" label={t('line.refine')} disabled={picking} onClick={startRefine} />;
   }
 
   // Shown on hover; the delete confirmation takes their place.
   function renderTranslateButton() {
     if (!translationTarget(line)) return null;
-    return <IconButton icon="translate" label={t('line.translate')} onClick={startTranslate} />;
+    return <IconButton icon="translate" label={t('line.translate')} disabled={picking} onClick={startTranslate} />;
   }
 
   function renderActions() {
-    if (mode === 'confirm') {
+    if (mode === 'confirm' && !picking) {
       return (
         <span className="confirm">
           {t('line.deleteConfirm')}
@@ -127,13 +135,22 @@ export default function LineItem({ line, speakerProps, cnNames, refineProps, dra
     }
     return (
       <span className="line-actions">
-        <IconButton icon="gear" label={t('line.edit')} onClick={startEdit} />
+        <IconButton icon="gear" label={t('line.edit')} disabled={picking} onClick={startEdit} />
         {renderRefineButton()}
         {renderTranslateButton()}
-        <IconButton icon={copyIcon} label={copyLabel} onClick={copyLine} />
-        <IconButton icon="bin" label={t('line.delete')} danger onClick={askDelete} />
+        <IconButton icon={copyIcon} label={copyLabel} disabled={picking} onClick={copyLine} />
+        <IconButton icon="bin" label={t('line.delete')} danger disabled={picking} onClick={askDelete} />
       </span>
     );
+  }
+
+  // Only a one-language line has something to translate.
+  function renderPickToggle() {
+    if (!picking) return null;
+    const pickable = Boolean(translationTarget(line));
+    let label = t('batchTranslate.pick', { id: line.id });
+    if (!pickable) label = t('batchTranslate.notPickable');
+    return <ToggleButton checked={pickable && batch.ids.includes(line.id)} label={label} disabled={!pickable} onToggle={togglePicked} />;
   }
 
   function renderRefineDialog() {
@@ -154,7 +171,8 @@ export default function LineItem({ line, speakerProps, cnNames, refineProps, dra
     return <TranslateDialog line={line} onTranslate={refineProps.onTranslate} onSave={saveRefined} onClose={backToView} />;
   }
 
-  if (mode === 'edit') {
+  // An edit left open comes back, with its draft, once picking ends.
+  if (mode === 'edit' && !picking) {
     return (
       <li className="line editing" data-line-id={line.id}>
         <span className="line-id">{line.id}</span>
@@ -172,13 +190,15 @@ export default function LineItem({ line, speakerProps, cnNames, refineProps, dra
   }
 
   let lineClass = `line speaker-${line.speaker.toLowerCase()}`;
-  if (mode === 'confirm') lineClass += ' confirming';
+  if (picking) lineClass += ' picking';
+  else if (mode === 'confirm') lineClass += ' confirming';
   if (dragClass) lineClass += ` ${dragClass}`;
 
   return (
     <li className={lineClass} data-line-id={line.id}>
+      {renderPickToggle()}
       <span className="line-id">
-        <IconButton icon="grip" label={t('line.reorder')} className="drag-handle" data-line-id={line.id} {...dragHandleProps} />
+        <IconButton icon="grip" label={t('line.reorder')} className="drag-handle" data-line-id={line.id} disabled={picking} {...dragHandleProps} />
         {line.id}
       </span>
       <span className="line-text">

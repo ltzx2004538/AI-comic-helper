@@ -18,6 +18,12 @@ export function translationTarget(line) {
   return null;
 }
 
+// Picked lines that can still be translated, in script order: one that got its second language meanwhile (e.g. replaced
+// from the story chat) or was deleted drops out.
+export function pickedForTranslation(lines, ids) {
+  return lines.filter((l) => ids.includes(l.id) && translationTarget(l));
+}
+
 // After a restore the server sends the scene's lines in their new order (one more than before). They take the place
 // of the scene's old lines in the flat list; where other scenes' lines sit around them does not matter to the page.
 export function replaceSceneLines(lines, sceneId, sceneLines) {

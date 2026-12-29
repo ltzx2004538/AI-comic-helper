@@ -26,6 +26,10 @@ function autoReply(system, last = '') {
   if (/^Translate only/.test(system)) {
     return JSON.stringify({ text: /into English/.test(system) ? 'Translated into English.' : '翻译成的中文。' });
   }
+  if (/^Batch translate/.test(system)) {
+    const lines = JSON.parse(last.slice(last.indexOf('Lines:\n') + 'Lines:\n'.length));
+    return JSON.stringify({ translations: lines.map(({ id, to }) => ({ id, text: to === 'English' ? `English ${id}` : `中文 ${id}` })) });
+  }
   if (/^Story discussion/.test(system)) {
     // Suggests characters or lines only when asked to, like a model following the "leave the block out" rules.
     if (/character|人物/i.test(last)) {

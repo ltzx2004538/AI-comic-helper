@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import BatchBar from '../component/BatchBar.jsx';
+import BatchTranslateDialog from '../component/BatchTranslateDialog.jsx';
 import CharactersDialog from '../component/CharactersDialog.jsx';
 import Composer from '../component/Composer.jsx';
 import IconButton from '../component/IconButton.jsx';
@@ -25,6 +27,7 @@ import {
   refineLine,
   restoreLine,
   translateLine,
+  translateLines,
   updateCharacter,
   updateLine,
   updateLineOrder,
@@ -52,9 +55,10 @@ import {
   replaceTarget,
   replacedLine,
 } from '../service/chat.js';
-import { applyLineOrder, replaceSceneLines } from '../service/lines.js';
+import { applyLineOrder, pickedForTranslation, replaceSceneLines } from '../service/lines.js';
 import { sceneIdFromParam, workPath } from '../service/routes.js';
 import { readStorage, writeStorage } from '../service/storage.js';
+import { toggleSelected } from '../service/trash.js';
 import { useTranslation } from '../translation/index.jsx';
 
 const LLM_STORAGE_KEY = 'dialogue-board.llm';
@@ -71,6 +75,9 @@ export default function ScenePage() {
   const [trashItems, setTrashItems] = useState(null);
   const [showTrash, setShowTrash] = useState(false);
   const [showPredict, setShowPredict] = useState(false);
+  // Line IDs picked for batch translation; null when not picking.
+  const [batchIds, setBatchIds] = useState(null);
+  const [showBatch, setShowBatch] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [error, setError] = useState('');
   const [llms, setLlms] = useState([]);
@@ -103,6 +110,8 @@ export default function ScenePage() {
   useEffect(() => {
     setChatMessages(parseStoredChat(readStorage(chatStorageKey(sceneId))));
     setChatError('');
+    setBatchIds(null);
+    setShowBatch(false);
   }, [sceneId]);
 
   // Fall back to the first LLM if the stored one was removed from .env.
@@ -225,6 +234,71 @@ export default function ScenePage() {
         onRestore={restoreFromTrash}
         onPurge={deleteForGood}
         onClose={closeTrash}
+      />
+    );
+  }
+
+  const picked = useMemo(() => pickedForTranslation(sceneLines, batchIds || []), [sceneLines, batchIds]);
+
+  function startBatch() {
+    setBatchIds([]);
+  }
+
+  function stopBatch() {
+    setBatchIds(null);
+    setShowBatch(false);
+  }
+
+  function toggleBatchLine(id) {
+    setBatchIds((prev) => toggleSelected(prev, id));
+  }
+
+  function openBatch() {
+    setShowBatch(true);
+  }
+
+  function closeBatch() {
+    setShowBatch(false);
+  }
+
+  function translatePicked(options) {
+    return translateLines(sceneId, { ...options, llm: activeLlmId });
+  }
+
+  // One by one, like predicted lines; each saved line shows up right away, so a failure halfway loses nothing.
+  async function saveBatch(results) {
+    for (const { id, speaker, cn, en } of results) {
+      const updated = await updateLine(id, { speaker, cn: cn.trim(), en: en.trim() });
+      setLines((prev) => prev.map((l) => (l.id === id ? updated : l)));
+    }
+    stopBatch();
+  }
+
+  // Disabled with an explanation when no LLM is configured in .env.
+  function renderBatchButton() {
+    let title;
+    if (!llms.length) title = t('batchTranslate.noLlm');
+    return (
+      <button type="button" disabled={!llms.length || Boolean(batchIds)} title={title} onClick={startBatch}>
+        {t('batchTranslate.open')}
+      </button>
+    );
+  }
+
+  function renderBatchBar() {
+    if (!batchIds) return null;
+    return <BatchBar count={picked.length} onTranslate={openBatch} onCancel={stopBatch} />;
+  }
+
+  function renderBatchDialog() {
+    if (!showBatch) return null;
+    return (
+      <BatchTranslateDialog
+        lines={picked}
+        cnNames={cnNames}
+        onTranslate={translatePicked}
+        onSave={saveBatch}
+        onClose={closeBatch}
       />
     );
   }
@@ -443,7 +517,9 @@ export default function ScenePage() {
       }
     });
 
-  const lineProps = { speakerProps, cnNames, refineProps, onUpdate: handleUpdate, onDelete: handleDelete };
+  let batch = null;
+  if (batchIds) batch = { ids: batchIds, onToggle: toggleBatchLine };
+  const lineProps = { speakerProps, cnNames, refineProps, batch, onUpdate: handleUpdate, onDelete: handleDelete };
 
   let backLink = <Link to="/" className="back-link">{t('work.back')}</Link>;
   if (work) backLink = <Link to={workPath(work.id)} className="back-link">{t('scene.back', { work: work.name })}</Link>;
@@ -481,6 +557,7 @@ export default function ScenePage() {
         </span>
         <div className="scene-header-actions">
           <IconButton icon="bin" label={t('scene.trash')} onClick={openTrash} />
+          {renderBatchButton()}
           <button type="button" onClick={openCharacters}>
             {t('characters.manage')}
           </button>
@@ -495,10 +572,15 @@ export default function ScenePage() {
         </li>
       </LineList>
 
-      <Composer speakerProps={speakerProps} llmProps={llmProps} onSubmit={handleAdd} />
+      {/* Hidden, not removed, while picking: a line typed but not added yet must survive. */}
+      <div className="composer-slot" hidden={Boolean(batchIds)}>
+        <Composer speakerProps={speakerProps} llmProps={llmProps} onSubmit={handleAdd} />
+      </div>
+      {renderBatchBar()}
 
       {renderCharactersDialog()}
       {renderPredictDialog()}
+      {renderBatchDialog()}
       {renderSettingsDialog()}
       {renderTrashDialog()}
       <StoryChat

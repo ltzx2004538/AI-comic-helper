@@ -21,7 +21,7 @@ const { predictLines } = require('./server/predict.js');
 const { summarizeCharacter } = require('./server/profile.js');
 const { refineLine } = require('./server/refine.js');
 const { cleanStyles, loadStyles, saveStyles } = require('./server/styles.js');
-const { translateLine } = require('./server/translate.js');
+const { translateLine, translateLines } = require('./server/translate.js');
 const { removeFromTrash, restoreLine, sceneTrash, trashLine } = require('./server/trash.js');
 
 const PORT = process.env.PORT || 3000;
@@ -481,6 +481,18 @@ async function handleTranslate(req, res, data, id) {
   send(res, 200, result);
 }
 
+// Batch "translate only": body.ids are one-language lines of the scene, body.instruction an optional style.
+// Returns the lines with both languages; nothing is saved until the writer saves in the dialog.
+async function handleBatchTranslate(req, res, data, scene) {
+  if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
+  const body = await readBody(req);
+  const ids = new Set(Array.isArray(body.ids) ? body.ids : []);
+  const lines = data.lines.filter((l) => l.sceneId === scene.id && ids.has(l.id));
+  if (!ids.size || lines.length !== ids.size) return send(res, 400, { error: `ids must list lines of ${scene.id}` });
+  const instruction = String(body.instruction || '').trim();
+  send(res, 200, await translateLines({ scene, lines, instruction, llmId: body.llm || undefined }));
+}
+
 // Drafts a character's personality from their line reference; nothing is saved (the writer reviews it in the form).
 async function handleProfile(req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
@@ -658,6 +670,13 @@ async function handleApi(req, res, url) {
     const scene = data.scenes.find((s) => s.id === decodeURIComponent(predict[1]));
     if (!scene) return send(res, 404, { error: `scene ${predict[1]} not found` });
     return handlePredict(req, res, data, withCharacters(data, scene));
+  }
+
+  const batchTranslate = url.pathname.match(/^\/api\/scenes\/([^/]+)\/translate$/);
+  if (batchTranslate) {
+    const scene = data.scenes.find((s) => s.id === decodeURIComponent(batchTranslate[1]));
+    if (!scene) return send(res, 404, { error: `scene ${batchTranslate[1]} not found` });
+    return handleBatchTranslate(req, res, data, withCharacters(data, scene));
   }
 
   const sceneChat = url.pathname.match(/^\/api\/scenes\/([^/]+)\/chat$/);

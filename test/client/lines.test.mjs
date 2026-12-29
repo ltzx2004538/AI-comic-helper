@@ -1,7 +1,7 @@
 // client/src/service/lines.js: composer language split and the reorder rule shared with the server.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyLineOrder, replaceSceneLines, splitByLanguage, translationTarget } from '../../client/src/service/lines.js';
+import { applyLineOrder, pickedForTranslation, replaceSceneLines, splitByLanguage, translationTarget } from '../../client/src/service/lines.js';
 
 test('translationTarget: only a line with exactly one language can be translated', () => {
   assert.equal(translationTarget({ cn: '路上有点事。', en: '' }), 'en');
@@ -9,6 +9,17 @@ test('translationTarget: only a line with exactly one language can be translated
   assert.equal(translationTarget({ cn: '  ', en: 'Something came up.' }), 'cn');
   assert.equal(translationTarget({ cn: '路上有点事。', en: 'Something came up.' }), null);
   assert.equal(translationTarget({ cn: '', en: '' }), null);
+});
+
+test('pickedForTranslation: script order; lines that are gone or already bilingual drop out', () => {
+  const lines = [
+    { id: 'L003', cn: '三', en: '' },
+    { id: 'L001', cn: '', en: 'One' },
+    { id: 'L002', cn: '二', en: 'Two' },
+    { id: 'L004', cn: '四', en: '' },
+  ];
+  assert.deepEqual(pickedForTranslation(lines, ['L001', 'L002', 'L003', 'L009']).map((l) => l.id), ['L003', 'L001']);
+  assert.deepEqual(pickedForTranslation(lines, []), []);
 });
 
 test('splitByLanguage: text with Chinese goes to cn, anything else to en', () => {

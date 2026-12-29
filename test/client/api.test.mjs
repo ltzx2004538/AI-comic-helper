@@ -88,6 +88,9 @@ test('refine and predict pass the options the dialogs collect', async () => {
   await api.translateLine('L002', { draft: { cn: 'x', en: '' }, to: 'en', llm: 'mock/a' });
   assert.deepEqual([last().method, last().url], ['POST', '/api/lines/L002/translate']);
   assert.deepEqual(last().body, { draft: { cn: 'x', en: '' }, to: 'en', llm: 'mock/a' });
+  await api.translateLines('S001', { ids: ['L001'], instruction: '简短', llm: 'mock/a' });
+  assert.deepEqual([last().method, last().url], ['POST', '/api/scenes/S001/translate']);
+  assert.deepEqual(last().body, { ids: ['L001'], instruction: '简短', llm: 'mock/a' });
   await api.predictLines('S001', { count: 3, instruction: '', llm: 'mock/a', preferOriginal: false });
   assert.equal(last().url, '/api/scenes/S001/predict');
   assert.deepEqual(last().body, { count: 3, instruction: '', llm: 'mock/a', preferOriginal: false });
