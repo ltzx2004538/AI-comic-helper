@@ -239,7 +239,10 @@ test('a job needs a mode that is ready, a known function and a prompt', async ()
   assert.equal(await status({ mode: 'material' }), 400);
   assert.equal(await status({ mode: 'costume', feature: 'other' }), 400);
   assert.equal(await status({ mode: 'costume', prompt: ' ' }), 400);
-  assert.equal(await status({ mode: 'costume' }), 201);
+  const created = await app.api('POST', '/api/ai-image/jobs', { draft, prompt: 'x', mode: 'costume' });
+  assert.equal(created.status, 201);
+  // A job still running keeps the temp folder in use, and Windows then refuses to delete it.
+  await settled(created.body.id);
 });
 
 test('nothing starts while Claude is signed out', async () => {
