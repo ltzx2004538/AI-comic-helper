@@ -1,5 +1,5 @@
 // Image enhancement jobs: keeps the uploaded pictures and results in the image workshop folder (AI_IMAGE_DIR) and
-// runs its repair script, one job at a time because there is only one GPU.
+// runs its paint programs, one job at a time because there is only one GPU.
 const { execFile, spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -176,16 +176,6 @@ function newVersion(job, note, baseVersion) {
   return { key: `${job.id}/v${number}`, number, note, baseVersion, status: 'queued', createdAt: new Date().toISOString() };
 }
 
-// The workshop decides which LoRAs exist: loras.json holds [{ id, name, lora }].
-function listLoras() {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(process.env.AI_IMAGE_DIR, 'loras.json'), 'utf8')).map(({ id, name }) => ({ id, name }));
-  } catch (err) {
-    logImage('loras-unreadable', { error: err.message });
-    return [];
-  }
-}
-
 // [{ name, picture: uploadId }] -> [{ name, file }]
 function cleanParts(space, parts) {
   if (!Array.isArray(parts) || parts.length > MAX_PARTS) throw httpError(400, `parts must be a list of at most ${MAX_PARTS}`);
@@ -212,32 +202,27 @@ function checkPictures(pictures) {
   if (!(Number.isInteger(pictures) && pictures >= 1 && pictures <= MAX_PICTURES)) throw httpError(400, `pictures must be 1 to ${MAX_PICTURES}`);
 }
 
-// Both modes have the same functions. A Claude job without one is of the older kind: repair_job.py with a LoRA.
-function createJob(space, { draft, banana, provider = space.provider, mode, lora, feature = space === CLAUDE ? undefined : 'material', prompt, reference, costume, objects, spot = false, pictures = MAX_PICTURES, parts = [] }) {
+// Both modes have the same functions.
+function createJob(space, { draft, provider = space.provider, mode, feature = 'material', prompt, reference, costume, objects, spot = false, pictures = MAX_PICTURES, parts = [] }) {
   if (provider !== space.provider) throw httpError(400, `provider ${provider} is not supported yet`);
   if (!MODES.includes(mode)) throw httpError(400, 'choose what to do with the picture');
-  const older = feature === undefined;
-  // The new program paints the whole picture without a LoRA.
-  if (older && !listLoras().some((item) => item.id === lora)) throw httpError(400, 'choose a LoRA');
-  if (!older && !LOCAL_FEATURES.includes(feature)) throw httpError(400, 'choose a function');
+  if (!LOCAL_FEATURES.includes(feature)) throw httpError(400, 'choose a function');
   // The prompt of a costume is built in: the user only ticks its objects.
   const special = feature === 'costume' ? { costume, objects: cleanObjects(space.log, costume, objects), spot: spot === true || undefined } : {};
   if (special.spot && Object.keys(special.objects).length > 1) throw httpError(400, 'choose one object for the painted part');
-  const text = older || special.costume ? undefined : cleanPrompt(prompt);
-  if (!older) checkPictures(pictures);
-  // Without an edited version the draft itself is repaired (pictures with no face don't need the external tool).
+  const text = special.costume ? undefined : cleanPrompt(prompt);
+  checkPictures(pictures);
   const files = { draft: uploadPath(space, draft) };
-  if (banana && older) files.banana = uploadPath(space, banana);
   // A costume brings its own reference picture.
-  if (reference && !older && !special.costume) files.reference = uploadPath(space, reference);
-  const closeUps = older || special.costume ? [] : cleanParts(space, parts);
+  if (reference && !special.costume) files.reference = uploadPath(space, reference);
+  const closeUps = special.costume ? [] : cleanParts(space, parts);
   closeUps.forEach((part, i) => {
     files[`part${i + 1}`] = part.file;
   });
   // The next picture starts with the prompt that was used last.
   if (text) fs.mkdirSync(space.root(), { recursive: true });
   if (text) fs.writeFileSync(lastPromptFile(space), text, 'utf8');
-  return storeJob(space, { mode, lora, feature, ...special, prompt: text, pictures: older ? undefined : pictures, parts: closeUps.length ? closeUps.map((part) => part.name) : undefined }, files);
+  return storeJob(space, { mode, feature, ...special, prompt: text, pictures, parts: closeUps.length ? closeUps.map((part) => part.name) : undefined }, files);
 }
 
 // files: { <name in the job>: uploaded file }. The uploads move into the folder of the job.
@@ -308,18 +293,6 @@ function update(space, jobId, version, changes) {
   saveJob(space, job);
 }
 
-function claudeArgs(job, version) {
-  const folder = jobFolder(CLAUDE, job.id);
-  const args = ['repair_job.py', '--draft', path.join(folder, job.files.draft)];
-  if (job.files.banana) args.push('--banana', path.join(folder, job.files.banana));
-  if (version.baseVersion) args.push('--base', path.join(folder, `v${version.baseVersion}`, 'result.png'));
-  // Jobs from before the choice existed use the program's default.
-  if (job.lora) args.push(`--lora=${job.lora}`);
-  // "=" keeps a note that starts with "-" from being read as an option.
-  if (version.note) args.push(`--note=${version.note}`);
-  return args;
-}
-
 // Who looks at the pictures, and the rules for it. The offline mode never names Claude, and Claude never gets the rules of the private folder.
 function llmArgs(space) {
   if (space === CLAUDE) return ['--llm', 'claude', '--rules', path.join(process.env.AI_IMAGE_DIR, '..', 'rules', 'content_check.py')];
@@ -339,7 +312,6 @@ function manualArgs(space, job, version) {
 }
 
 function programArgs(space, job, version) {
-  if (!job.feature && space === CLAUDE) return claudeArgs(job, version);
   if (job.feature === 'manual') return manualArgs(space, job, version);
   return localArgs(space, job, version);
 }
@@ -451,18 +423,17 @@ function finishedVersion(job, number) {
   return version;
 }
 
-// The offline program paints several pictures per version, the Claude one a single picture.
+// A version has several pictures.
 function pictureNumber(version, picture) {
   const number = Number(picture);
-  if (!Number.isInteger(number) || number < 1 || number > (version.result.pictures || 1)) throw httpError(404, 'no such picture');
+  if (!Number.isInteger(number) || number < 1 || number > version.result.pictures) throw httpError(404, 'no such picture');
   return number;
 }
 
 // kind: 'result' or 'preview'.
 function pictureFile(version, kind, picture) {
   const number = pictureNumber(version, picture);
-  const suffix = version.result.pictures ? `-${number}` : '';
-  return path.join(`v${version.number}`, `${kind}${suffix}${kind === 'preview' ? '.jpg' : '.png'}`);
+  return path.join(`v${version.number}`, `${kind}-${number}${kind === 'preview' ? '.jpg' : '.png'}`);
 }
 
 const jobText = (job) => job.prompt || Object.entries(job.objects).map((entry) => entry.join(': ')).join('\n');
@@ -473,7 +444,7 @@ function exportJob(space, id, { version, picture = 1 }) {
   const job = readJob(space, id);
   const chosen = finishedVersion(job, version);
   const source = path.join(jobFolder(space, id), pictureFile(chosen, 'result', picture));
-  const base = `${job.id}_v${chosen.number}${chosen.result.pictures ? `-${picture}` : ''}`;
+  const base = `${job.id}_v${chosen.number}-${picture}`;
   fs.mkdirSync(space.exportDir(), { recursive: true });
   for (let copy = 1; ; copy += 1) {
     const name = `${base}${copy > 1 ? `_${copy}` : ''}.png`;
@@ -501,7 +472,7 @@ function showExport(space, { file }) {
   return { file: target };
 }
 
-// name: draft, banana, reference, part<n>, image<n>, or v<n>-preview / v<n>-result, with -<picture> at the end when a version has several.
+// name: draft, reference, part<n>, image<n>, or v<n>-preview-<picture> / v<n>-result-<picture>.
 function sendFile(space, res, id, name) {
   const job = readJob(space, id);
   const match = name.match(/^v(\d+)-(preview|result)(?:-(\d+))?$/);
@@ -561,7 +532,7 @@ function savePrompt({ prompt }) {
 
 // 'ok', 'missing' (not installed) or 'loggedOut'. Costs no usage: the command only reads the saved login.
 function claudeState() {
-  // The repair program drops these too, so both see the same login.
+  // claude_look.py drops these too, so both see the same login.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('CLAUDE')));
   const options = { cwd: process.env.AI_IMAGE_DIR, env, timeout: CLAUDE_CHECK_MS, windowsHide: true };
   return new Promise((resolve) => {
@@ -617,7 +588,6 @@ async function routeClaude(req, res, parts, { send, readBody }) {
   const [resource, ...rest] = parts.map(decodeURIComponent);
   const call = `${req.method} ${resource}`;
   if (call === 'GET status') return send(res, 200, { claude: await claudeState() });
-  if (call === 'GET loras') return send(res, 200, listLoras());
   if (call === 'GET prompt') return send(res, 200, readPrompt());
   if (call === 'GET paint-prompt') return send(res, 200, readLocalPrompt(CLAUDE));
   if (resource === 'costumes' && req.method === 'GET') {
@@ -633,7 +603,7 @@ async function routeClaude(req, res, parts, { send, readBody }) {
     if (req.method === 'POST' && (!id || action === 'revise' || action === 'retry')) await requireClaude();
     return routeJobs(CLAUDE, req, res, rest, { send, readBody });
   }
-  if (['costumes', 'loras', 'paint-prompt', 'prompt', 'show-export', 'status', 'uploads'].includes(resource)) return send(res, 405, { error: 'method not allowed' });
+  if (['costumes', 'paint-prompt', 'prompt', 'show-export', 'status', 'uploads'].includes(resource)) return send(res, 405, { error: 'method not allowed' });
   send(res, 404, { error: 'not found' });
 }
 

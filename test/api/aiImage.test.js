@@ -8,7 +8,7 @@ const { afterEach, beforeEach, test } = require('node:test');
 const { startApp } = require('../helpers/app.js');
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('draft')]);
-const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('banana')]);
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('reference')]);
 
 let app;
 let dir;
@@ -24,13 +24,12 @@ beforeEach(async () => {
   fs.mkdirSync(path.join(dir, 'log'));
   fs.writeFileSync(path.join(dir, 'log', 'ai-image.jsonl'), `${oldRow}\n${recentRow}\n`);
   exportDir = path.join(dir, 'export');
-  // "python scripts/repair_job.py ..." becomes "node scripts/repair_job.py ...".
+  // "python scripts/local_job.py ..." becomes "node scripts/local_job.py ...".
   fs.mkdirSync(path.join(dir, 'scripts'));
-  for (const name of ['repair_job.py', 'local_job.py', 'manual_job.py']) fs.copyFileSync(path.join(__dirname, '..', 'helpers', 'fakeRepair.js'), path.join(dir, 'scripts', name));
+  for (const name of ['local_job.py', 'manual_job.py']) fs.copyFileSync(path.join(__dirname, '..', 'helpers', 'fakeRepair.js'), path.join(dir, 'scripts', name));
   fs.writeFileSync(path.join(dir, 'local_prompt.txt'), 'default prompt\n');
   // "claude auth status" becomes "node auth status", which runs this file in the workshop folder.
   claudeExits(0);
-  fs.writeFileSync(path.join(dir, 'loras.json'), JSON.stringify([{ id: 'hero', name: 'Hero', lora: 'hero.safetensors:0.7' }]));
   app = await startApp({ env: { AI_IMAGE_DIR: dir, AI_IMAGE_CLAUDE_BIN: process.execPath, AI_IMAGE_PYTHON: process.execPath, AI_IMAGE_EXPORT_DIR: exportDir, AI_IMAGE_LOG_DIR: path.join(dir, 'log') } });
 });
 
@@ -50,8 +49,8 @@ async function upload(data, headers) {
 
 async function submit() {
   const draft = (await upload(PNG)).body.uploadId;
-  const banana = (await upload(JPG)).body.uploadId;
-  return app.api('POST', '/api/ai-image/jobs', { draft, banana, provider: 'claude', mode: 'costume', lora: 'hero' });
+  const reference = (await upload(JPG)).body.uploadId;
+  return app.api('POST', '/api/ai-image/jobs', { draft, reference, provider: 'claude', mode: 'costume', feature: 'material', prompt: 'gold' });
 }
 
 async function settled(id) {
@@ -76,10 +75,11 @@ test('two uploads become a job that runs and serves its pictures', async () => {
     return [res.status, res.headers.get('content-type'), Buffer.from(await res.arrayBuffer())];
   };
   assert.deepEqual(await picture('draft'), [200, 'image/png', PNG]);
-  assert.deepEqual(await picture('banana'), [200, 'image/jpeg', JPG]);
-  assert.equal((await picture('v1-result'))[2].toString(), 'result of v1');
-  assert.equal((await picture('v1-preview'))[1], 'image/jpeg');
-  assert.equal((await picture('v2-result'))[0], 404);
+  assert.deepEqual(await picture('reference'), [200, 'image/jpeg', JPG]);
+  assert.equal((await picture('v1-result-2'))[2].toString(), 'result-2 of v1');
+  assert.equal((await picture('v1-preview-1'))[1], 'image/jpeg');
+  assert.equal((await picture('v2-result-1'))[0], 404);
+  assert.equal((await picture('v1-result-3'))[0], 404);
   assert.equal((await picture('job.json'))[0], 404);
   assert.equal((await picture('constructor'))[0], 404);
 });
@@ -107,35 +107,26 @@ test('every function of the offline mode also runs here, with Claude looking at 
   assert.equal((await create({ feature: 'manual', prompt: 'x', ratio: '1:1', size: '9K' })).status, 400);
 });
 
-test('without an edited version the draft itself is repaired', async () => {
-  const draft = (await upload(PNG)).body.uploadId;
-  const { status, body } = await app.api('POST', '/api/ai-image/jobs', { draft, mode: 'costume', lora: 'hero' });
-  assert.equal(status, 201);
-  assert.deepEqual(Object.keys(body.files), ['draft']);
-  assert.equal((await settled(body.id)).versions[0].status, 'done');
-  assert.equal(calls().at(-1).includes('--banana'), false);
-  assert.equal((await fetch(`${app.baseUrl}/api/ai-image/jobs/${body.id}/files/banana`)).status, 404);
-});
-
 test('uploads must be images, and a job needs real uploads', async () => {
   assert.equal((await upload(Buffer.from('<svg></svg>'))).status, 400);
   const { uploadId } = (await upload(PNG)).body;
-  assert.equal((await app.api('POST', '/api/ai-image/jobs', { banana: uploadId })).status, 400);
-  assert.equal((await app.api('POST', '/api/ai-image/jobs', { draft: uploadId, banana: '../../server.js' })).status, 400);
-  assert.equal((await app.api('POST', '/api/ai-image/jobs', { draft: uploadId, banana: uploadId, provider: 'local', mode: 'costume', lora: 'hero' })).status, 400);
+  assert.equal((await app.api('POST', '/api/ai-image/jobs', { mode: 'costume', prompt: 'x' })).status, 400);
+  assert.equal((await app.api('POST', '/api/ai-image/jobs', { draft: uploadId, reference: '../../server.js', mode: 'costume', prompt: 'x' })).status, 400);
+  assert.equal((await app.api('POST', '/api/ai-image/jobs', { draft: uploadId, provider: 'local', mode: 'costume', prompt: 'x' })).status, 400);
 });
 
-test('a revision repairs the chosen version and passes the note as one argument', async () => {
+test('a revision repairs the chosen picture and passes the note in the request file', async () => {
   const { id } = (await submit()).body;
   await settled(id);
   const note = '--out C:\\ & "手环" 改一下';
-  const revised = await app.api('POST', `/api/ai-image/jobs/${id}/revise`, { note, version: 1 });
+  const revised = await app.api('POST', `/api/ai-image/jobs/${id}/revise`, { note, version: 1, picture: 2 });
   assert.equal(revised.status, 201);
   const job = await settled(id);
   assert.deepEqual(job.versions.map((v) => [v.number, v.note, v.baseVersion, v.status]), [[1, '', null, 'done'], [2, note, 1, 'done']]);
   const args = calls().at(-1);
-  assert.ok(args.includes(`--note=${note}`));
-  assert.ok(args[args.indexOf('--base') + 1].endsWith(path.join('v1', 'result.png')));
+  assert.equal(args.some((arg) => arg.includes('手环')), false);
+  assert.equal(JSON.parse(fs.readFileSync(args[args.indexOf('--request') + 1], 'utf8')).note, note);
+  assert.ok(args[args.indexOf('--base') + 1].endsWith(path.join('v1', 'result-2.png')));
 
   assert.equal((await app.api('POST', `/api/ai-image/jobs/${id}/revise`, { note: ' ', version: 1 })).status, 400);
   assert.equal((await app.api('POST', `/api/ai-image/jobs/${id}/revise`, { note: 'x', version: 9 })).status, 400);
@@ -173,10 +164,10 @@ test('waiting and running jobs can be cancelled, the next one then starts, and a
 });
 
 test('a failure keeps its reason and can be retried', async () => {
-  plan({ error: { error: 'not the same picture', code: 'mismatch' } });
+  plan({ error: { error: 'out of memory', code: 'engine' } });
   const { id } = (await submit()).body;
   const failed = (await settled(id)).versions[0];
-  assert.deepEqual([failed.status, failed.code, failed.error], ['failed', 'mismatch', 'not the same picture']);
+  assert.deepEqual([failed.status, failed.code, failed.error], ['failed', 'engine', 'out of memory']);
   assert.equal((await app.api('POST', `/api/ai-image/jobs/${id}/export`, { version: 1 })).status, 404);
 
   plan({ crash: true });
@@ -209,8 +200,8 @@ test('export copies the full-size result and never overwrites', async () => {
   const second = (await app.api('POST', `/api/ai-image/jobs/${id}/export`, { version: 1 })).body.file;
   assert.notEqual(first, second);
   assert.equal(path.dirname(first), exportDir);
-  assert.equal(fs.readFileSync(first, 'utf8'), 'result of v1');
-  assert.equal(fs.readdirSync(exportDir).length, 2);
+  assert.equal(fs.readFileSync(first, 'utf8'), 'result-1 of v1');
+  assert.equal(fs.readdirSync(exportDir).filter((name) => name.endsWith('.png')).length, 2);
 });
 
 test('a job left running by a stopped server is reported as interrupted', async () => {
@@ -241,18 +232,14 @@ test('other websites are refused, and unknown addresses are 404 / 405', async ()
   assert.equal((await app.api('GET', '/api/ai-image/uploads')).status, 405);
 });
 
-test('a job needs a mode that is ready and a known LoRA, which reaches the repair program', async () => {
-  assert.deepEqual((await app.api('GET', '/api/ai-image/loras')).body, [{ id: 'hero', name: 'Hero' }]);
+test('a job needs a mode that is ready, a known function and a prompt', async () => {
   const draft = (await upload(PNG)).body.uploadId;
-  const status = async (options) => (await app.api('POST', '/api/ai-image/jobs', { draft, ...options })).status;
+  const status = async (options) => (await app.api('POST', '/api/ai-image/jobs', { draft, prompt: 'x', ...options })).status;
   assert.equal(await status({}), 400);
-  assert.equal(await status({ mode: 'material', lora: 'hero' }), 400);
-  assert.equal(await status({ mode: 'costume' }), 400);
-  assert.equal(await status({ mode: 'costume', lora: 'other' }), 400);
-  const { body } = await app.api('POST', '/api/ai-image/jobs', { draft, mode: 'costume', lora: 'hero' });
-  const job = await settled(body.id);
-  assert.deepEqual([job.mode, job.lora], ['costume', 'hero']);
-  assert.ok(JSON.stringify(calls()[0]).includes('--lora=hero'));
+  assert.equal(await status({ mode: 'material' }), 400);
+  assert.equal(await status({ mode: 'costume', feature: 'other' }), 400);
+  assert.equal(await status({ mode: 'costume', prompt: ' ' }), 400);
+  assert.equal(await status({ mode: 'costume' }), 201);
 });
 
 test('nothing starts while Claude is signed out', async () => {

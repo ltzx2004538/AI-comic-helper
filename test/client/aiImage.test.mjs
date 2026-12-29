@@ -65,11 +65,11 @@ test('a close-up needs both its picture and its name; empty rows are ignored', (
 
 test('a repair by prompt needs a draft and a prompt', () => {
   for (const feature of ['material', 'focus']) {
-    assert.equal(canSubmit({ draft: {}, mode: '', lora: '', offline: true, feature, prompt: 'p' }), true);
-    assert.equal(canSubmit({ draft: {}, mode: '', lora: '', offline: true, feature, prompt: ' ' }), false);
+    assert.equal(canSubmit({ draft: {}, offline: true, feature, prompt: 'p' }), true);
+    assert.equal(canSubmit({ draft: {}, offline: true, feature, prompt: ' ' }), false);
   }
   assert.equal(canSubmit({ draft: {}, offline: true, prompt: 'p' }), false);
-  assert.equal(canSubmit({ draft: null, mode: 'costume', lora: 'hero', offline: true, prompt: 'p' }), false);
+  assert.equal(canSubmit({ draft: null, offline: true, prompt: 'p' }), false);
 });
 
 test('the developer switch only matters offline, and each space only shows its own jobs', () => {
@@ -125,6 +125,7 @@ test('each version shows the words it was painted with', () => {
 });
 
 test('the pictures of the manual mode can be looked at under their number', () => {
+  assert.deepEqual(jobViews({ files: { draft: 'd' } }), ['result', 'draft']);
   assert.deepEqual(jobViews({ files: { image1: 'a', image2: 'b' } }), ['result', 'image1', 'image2']);
   assert.deepEqual(viewText('image2'), { key: 'aiImage.view.image', params: { number: '2' } });
   assert.equal(viewText('draft').key, 'aiImage.view.draft');
@@ -149,9 +150,8 @@ test('the number of pictures is 1 to 3, and 3 when nothing useful was saved', ()
   assert.deepEqual(['1', '2', '3', null, '0', '9', 'x'].map(pictureCount), [1, 2, 3, 3, 3, 3, 3]);
 });
 
-test('only a version with several pictures gets a picture number in its file name', () => {
-  assert.equal(pictureFileName({ number: 2, result: {} }, 'preview', 1), 'v2-preview');
-  assert.equal(pictureFileName({ number: 2, result: { pictures: 3 } }, 'result', 3), 'v2-result-3');
+test('the file name of a result has the version and the picture', () => {
+  assert.equal(pictureFileName({ number: 2 }, 'result', 3), 'v2-result-3');
 });
 
 test('api: every offline call goes to the offline addresses', async () => {
@@ -182,11 +182,6 @@ test('latestDone skips a failed or running revision', () => {
   assert.equal(latestDone(job('a', 'running')), null);
 });
 
-test('jobViews leaves out the edited version when there is none', () => {
-  assert.deepEqual(jobViews({ files: { draft: 'd', banana: 'b' } }), ['result', 'banana', 'draft']);
-  assert.deepEqual(jobViews({ files: { draft: 'd' } }), ['result', 'draft']);
-});
-
 test('replaceJob updates a job in place and puts a new one first', () => {
   const jobs = [job('a', 'done'), job('b', 'done')];
   assert.deepEqual(replaceJob(jobs, job('b', 'done', 'queued')).map((j) => [j.id, j.versions.length]), [['a', 1], ['b', 2]]);
@@ -201,12 +196,12 @@ test('firstImage ignores files that are not pictures', () => {
 });
 
 test('every stage and error code has a text; unknown ones fall back', () => {
-  for (const stage of ['prepare', 'locate', 'inspect', 'engine', 'repair', 'choose', 'export', 'check', 'lines', 'paint', 'stopping', 'surprise']) {
+  for (const stage of ['prepare', 'engine', 'check', 'lines', 'paint', 'stopping', 'surprise']) {
     assert.ok(lookup(stageText({ status: 'running', stage }).key), stage);
   }
   assert.ok(lookup(stageText({ status: 'queued' }).key));
-  assert.deepEqual(stageText({ status: 'running', stage: 'repair', current: 2, total: 5 }).params, { current: 2, total: 5 });
-  for (const code of ['claude', 'declined', 'badAnswer', 'engine', 'mismatch', 'aspect', 'timeout', 'interrupted', 'declinedLocal', 'badCheck', 'circle', 'circleText', 'rules']) {
+  assert.deepEqual(stageText({ status: 'running', stage: 'paint', current: 2, total: 5 }).params, { current: 2, total: 5 });
+  for (const code of ['claude', 'declined', 'engine', 'timeout', 'interrupted', 'declinedLocal', 'badCheck', 'circle', 'circleText', 'rules']) {
     assert.equal(errorKey(code), `aiImage.error.${code}`);
     assert.ok(lookup(errorKey(code)), code);
   }

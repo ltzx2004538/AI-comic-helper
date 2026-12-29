@@ -183,7 +183,7 @@ npm test
 | `styles.json` | 润色的 3 种默认风格，在 `/styles` 页面保存后生成，不提交到 Git；没有时用内置的三种 |
 | `logs/refine.jsonl`、`logs/chat.jsonl` | 最近 100 次 AI 润色 / 剧情讨论的记录，不提交到 Git |
 
-**Git 里只有代码、文档和脚本。** 图片、模型、测试数据和用户数据（包括服装设定 `image/costumes/`、LoRA 列表 `image/mvp/loras.json`）只留在本机。`image/` 默认全部忽略，要进 Git 的位置在 `.gitignore` 里逐个放行。
+**Git 里只有代码、文档和脚本。** 图片、模型、测试数据和用户数据（包括服装设定 `image/costumes/`）只留在本机。`image/` 默认全部忽略，要进 Git 的位置在 `.gitignore` 里逐个放行。
 
 ## 项目结构
 

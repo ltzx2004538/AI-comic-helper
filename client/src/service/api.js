@@ -114,7 +114,7 @@ export const fetchOfflinePrompt = (space) => request('GET', imagePath(space, spa
 export const fetchImageStatus = () => request('GET', '/api/ai-image/status');
 // job: { id, provider, createdAt, files, versions: [{ number, note, status, stage, result, code, error, … }] }, newest first.
 export const fetchImageJobs = (space = 'claude') => request('GET', imagePath(space, 'jobs'));
-// draft, banana: the uploadId of each picture; without banana the draft itself is repaired. Resolves to the job right away; it runs in the background.
+// draft, reference, images: the uploadId of each picture. Resolves to the job right away; it runs in the background.
 export const createImageJob = ({ draft, provider, mode, feature, prompt, reference, costume, objects, spot, pictures, parts, images, ratio, size, keepFace }, space = 'claude') =>
   request('POST', imagePath(space, 'jobs'), { draft, provider, mode, feature, prompt, reference, costume, objects, spot, pictures, parts, images, ratio, size, keepFace });
 // picture: which picture of the version, when it has several.
@@ -133,7 +133,7 @@ export const showExportedImage = (file, space = 'claude') => request('POST', ima
 // Resolves to [{ id, name, objects: [{ id, name, views: [{ id, name, picture }] }] }]; picture: whether the view has a design to show.
 export const fetchCostumes = (space) => request('GET', imagePath(space, 'costumes'));
 export const costumeReferenceUrl = (space, ...ids) => imagePath(space, `costumes/${ids.map(encodeURIComponent).join('/')}`);
-// name: 'draft', 'banana', 'reference', 'v1-preview', 'v1-result', or 'v1-result-2' when a version has several pictures.
+// name: 'draft', 'reference', 'image1', 'v1-preview-1' or 'v1-result-1' (the last number is the picture).
 export const imageFileUrl = (id, name, space = 'claude') => imageJobPath(space, id, `files/${name}`);
 
 // The file itself is the body: base64 in JSON would make a 20 MB render a third larger.

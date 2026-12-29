@@ -4,6 +4,3 @@ workshop:
   text_encoders: models/text_encoders
   vae: models/vae
   checkpoints: models/checkpoints
-  loras: |
-    models/loras
-    output/loras

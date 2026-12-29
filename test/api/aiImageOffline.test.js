@@ -20,7 +20,7 @@ beforeEach(async () => {
   workshop = path.join(dir, 'workshop', 'mvp');
   secret = path.join(dir, 'private');
   fs.mkdirSync(path.join(workshop, 'scripts'), { recursive: true });
-  for (const name of ['repair_job.py', 'local_job.py', 'manual_job.py']) fs.copyFileSync(path.join(__dirname, '..', 'helpers', 'fakeRepair.js'), path.join(workshop, 'scripts', name));
+  for (const name of ['local_job.py', 'manual_job.py']) fs.copyFileSync(path.join(__dirname, '..', 'helpers', 'fakeRepair.js'), path.join(workshop, 'scripts', name));
   fs.writeFileSync(path.join(workshop, 'local_prompt.txt'), 'default prompt\n');
   app = await start({ AI_IMAGE_PRIVATE_DIR: secret });
 });
@@ -79,7 +79,7 @@ test('an offline job runs without Claude, with the local program and only a draf
   const args = calls()[0];
   assert.equal(args[args.indexOf('--private') + 1], secret);
   assert.equal(args[args.indexOf('--rules') + 1], path.join(secret, 'rules', 'content_check.py'));
-  assert.equal(args.some((arg) => arg.startsWith('--lora') || arg === '--banana'), false);
+  assert.equal(args.includes('claude'), false);
 });
 
 test('everything of an offline job stays in the private folder, and the other mode cannot see it', async () => {
@@ -363,7 +363,7 @@ test('only an exported picture of the same space can be shown in its folder', as
 });
 
 test('unknown offline addresses are 404 / 405, other websites are refused', async () => {
-  assert.equal((await app.api('GET', `${OFFLINE}/loras`)).status, 404);
+  assert.equal((await app.api('GET', `${OFFLINE}/nothing`)).status, 404);
   assert.equal((await app.api('DELETE', `${OFFLINE}/jobs`)).status, 405);
   assert.equal((await app.api('POST', `${OFFLINE}/status`)).status, 405);
   const res = await fetch(`${app.baseUrl}${OFFLINE}/uploads`, { method: 'POST', body: PNG, headers: { Origin: 'https://example.com' } });

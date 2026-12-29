@@ -41,7 +41,7 @@
 | `/work/:n` | 作品页（场景列表 + 作品人物） | `n` 为作品编号的数字部分，例如 `/work/1` 对应 `W001` |
 | `/scene/:n` | 场景页 | `n` 为场景编号的数字部分，例如 `/scene/1` 对应 `S001`（场景编号全局唯一，不按作品重新编号） |
 | `/styles` | 风格设置 | 编辑润色用的三个默认风格 |
-| `/ai-image` | 画质增强 | 上传底稿和 Banana 修改版，自动修服装细节 |
+| `/ai-image` | 画质增强 | 上传底稿，修服装细节，或按提示词改图 |
 | `/llms` | 测试连接 | 测试 `.env` 里每个模型现在能不能用 |
 | 其他 | 404 页 | 提示页面不存在，并提供返回首页的链接 |
 
@@ -202,14 +202,14 @@
 ### 5.5.1.2 画质增强（`/ai-image`）
 
 - **离线和非离线两种模式的功能、界面完全一样**（2026-12-28 定），画图都用本机的模型。不同的只有两点：看图和检查内容的 LLM（非离线用 Claude，图片会发给它；离线用本地模型，不联网），以及图片存在哪里。左侧从上到下：离线开关 → 选功能 → 对应的表单 → 提交；右侧是结果卡片，新的在前。各功能见下面“离线模式”。
-- 非离线任务和离线任务跑同一套程序（`local_job.py` / `manual_job.py`），多传 `--llm claude`，规则用 `AI_IMAGE_DIR` 上一级的 `rules/content_check.py`，不读私密文件夹。以前的流程（`repair_job.py`，Banana 修改版 + LoRA）界面上已经没有，旧任务仍可查看、再修。
+- 非离线任务和离线任务跑同一套程序（`local_job.py` / `manual_job.py`），多传 `--llm claude`，规则用 `AI_IMAGE_DIR` 上一级的 `rules/content_check.py`，不读私密文件夹。
 - 打开页面、切回页面和提交后都会检查 Claude Code 是否已安装并登录（`claude auth status`，不花额度）；不能用时提交按钮锁住，提示"请先启动 Claude"和做法，可以点"重新检查"。后台对提交、再修、重试也做同样检查（503）。额度用完或断网只有运行时才知道，会显示为失败原因。
 - 提交后任务在后台排队，一次只跑一个（只有一张显卡）；卡片显示当前步骤和已用时间，刷新或关掉页面不影响。
 - Claude 只看图、返回 JSON，不给任何工具；改像素的只有本地脚本。
-- 卡片：结果 / Banana / 底稿切换，修了什么、没修好什么、修不了什么；下载图标导出原尺寸 PNG 到 `AI_IMAGE_DIR` 上一级的 `export/`（不覆盖，可用 `AI_IMAGE_EXPORT_DIR` 改）；铅笔图标写修改意见，在当前版本上再修一次，旧版本保留（v1、v2……）。
-- 失败时说明原因（Claude 没回应、不处理这张图、两张图对不上、长宽比不同、修图引擎出错、超时、服务重启），可以重试。排队中和进行中的任务可以取消，取消后可以重试。
+- 卡片：结果 / 底稿切换，修不了什么；下载图标导出原尺寸 PNG 到 `AI_IMAGE_DIR` 上一级的 `export/`（不覆盖，可用 `AI_IMAGE_EXPORT_DIR` 改）；铅笔图标写修改意见，在当前版本上再修一次，旧版本保留（v1、v2……）。
+- 失败时说明原因（Claude 没回应、不处理这张图、修图引擎出错、超时、服务重启），可以重试。排队中和进行中的任务可以取消，取消后可以重试。
 - 图片和任务存在 `AI_IMAGE_DIR/output/web_jobs/`，提示词存在 `AI_IMAGE_DIR/output/web_prompt.txt`，导出的图也一样，都不提交到 Git。
-- 清理：任务（底稿、Banana 版、所有版本）在最后一次活动（提交、再修、重试、完成）24 小时后自动删除，没提交的上传也一样；后台启动时和之后每小时检查一次，也可以手动运行 `npm run clean-images`（加 `-- --dry-run` 只列出不删）。导出的图不会被删。页面上有提示。
+- 清理：任务（底稿、所有版本）在最后一次活动（提交、再修、重试、完成）24 小时后自动删除，没提交的上传也一样；后台启动时和之后每小时检查一次，也可以手动运行 `npm run clean-images`（加 `-- --dry-run` 只列出不删）。导出的图不会被删。页面上有提示。
 - 日志：`AI_IMAGE_DIR` 上一级的 `log/log/ai-image.jsonl`（可用 `AI_IMAGE_LOG_DIR` 改），一行一条，记录启动、上传、排队、每一步、完成、取消、导出、失败原因和被拒绝的请求，不含图片内容；只保留最近 24 小时。
 - **离线模式**（页面顶部的开关，记在浏览器里）：不用 Claude、不联网。先选功能，再出现对应的表单，可以点“换个功能”返回（底稿保留）：
   - **服装特化修复**：选服装，再选一种方式，都没有提示词框，旁边显示要用的设定稿：
@@ -383,10 +383,9 @@ Leon: ……",
 | GET | `/api/ai-image/status` | Claude 能不能用，`{ claude }`：`ok` / `missing`（没安装）/ `loggedOut`（没登录） |
 | GET / PUT | `/api/ai-image/prompt` | 修脸提示词，`{ prompt }`（最多 5000 字） |
 | POST | `/api/ai-image/uploads` | 上传一张图，body 是文件本身（PNG / JPG / WebP，最大 60 MB），返回 `{ uploadId }` |
-| GET / POST | `/api/ai-image/jobs` | 任务列表 / 新建，body：`{ draft, banana?, provider, mode, lora }`（前两个是 `uploadId`；`mode` 目前只有 `costume`） |
-| GET | `/api/ai-image/loras` | 可选的 LoRA，`[{ id, name }]`，来自 `AI_IMAGE_DIR/loras.json` |
+| GET / POST | `/api/ai-image/jobs` | 任务列表 / 新建，body：`{ draft, reference?, provider, mode, feature, prompt, pictures, … }`（图片是 `uploadId`；`mode` 目前只有 `costume`；`feature` 见 5.5.1.2 的功能） |
 | GET | `/api/ai-image/jobs/:id` | 一个任务和它的全部版本 |
-| GET | `/api/ai-image/jobs/:id/files/:name` | 图片：`draft`、`banana`、`v1-preview`、`v1-result` |
+| GET | `/api/ai-image/jobs/:id/files/:name` | 图片：`draft`、`reference`、`image1`、`v1-preview-1`、`v1-result-1`（最后的数字是第几张） |
 | POST | `/api/ai-image/jobs/:id/revise` | 按意见再修，body：`{ note, version }` |
 | POST | `/api/ai-image/jobs/:id/cancel` | 取消排队中或进行中的任务；没有在跑时返回 400 |
 | POST | `/api/ai-image/jobs/:id/retry` | 重试失败或已取消的最后一版 |

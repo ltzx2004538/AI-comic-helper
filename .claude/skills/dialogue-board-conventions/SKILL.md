@@ -179,11 +179,11 @@ client/
 - `aiImage.js` 里有 `CLAUDE` / `OFFLINE` / `DEVELOPER` 三个 space（后两个是离线模式，开发者开关熄灭 / 点亮），函数第一个参数都是 space；离线模式（`/api/ai-image/offline/...` 和 `/developer/...`，跑 `local_job.py`）不能检查或调用 Claude，日志用 `space.log`，不要直接用 `logImage`，任何文件都只能写进该 space 的文件夹（`server/aiImagePrivate.js`），提示词用文件传，不放进命令行参数。
 - 启动子进程只用参数数组，**不经过 shell**；用户写的意见用 `--note=` 传。
 - 离线模式的功能列表 `FEATURES`（前端）和 `LOCAL_FEATURES`（后端）要一致。服装特化在 `CostumeForm`，数据来自 `AI_IMAGE_DIR/../costumes/<id>/costume.json`（`server/aiImageCostumes.js` 只读部件、面和图，其余字段只给 `local_job.py`）；`spot: true` 表示只修绿漆，必须正好一个部件。
-- **两种模式的功能和界面必须一样**，新功能同时开放给三个 space；只有 `llmArgs(space)`（谁看图、用哪份规则）和存放位置不同。没有 `feature` 的 Claude 任务是旧流程（`repair_job.py`），只为旧任务保留。
+- **两种模式的功能和界面必须一样**，新功能同时开放给三个 space；只有 `llmArgs(space)`（谁看图、用哪份规则）和存放位置不同。
 - 手动修图（`feature: 'manual'`，`ManualForm`，`createManualJob()`，跑 `manual_job.py`）：提示词原样传，不加字；`IMAGES_MAX` / `RATIOS` / `SIZES` 前后端要一致。
 - 任务文件夹 24 小时后由 `server/aiImageClean.js` 删除；新增的时间字段要算进 `lastActivity`，不要碰 `export/`。
 - 日志用 `server/aiImageLog.js` 的 `logImage(event, details)`，只留 24 小时，不要用 `aiLog.js`（那个按条数保留，在仓库的 `logs/`）。
-- 图片、模型、服装设定（`image/costumes/`）、`loras.json`、提示词和任务数据都不提交，不写死任何作品、人物或本机路径。
+- 图片、模型、服装设定（`image/costumes/`）、提示词和任务数据都不提交，不写死任何作品、人物或本机路径。
 - 除 GET 外都检查 `Origin`，只接受本机网页。
 - 测试用 `test/helpers/fakeRepair.js` 代替修图程序，不调用 Claude 和显卡。
 

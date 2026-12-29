@@ -1,4 +1,4 @@
-// Stands in for the image workshop's python + repair_job.py: no Claude, no GPU. It records its arguments and answers
+// Stands in for the image workshop's python + its paint programs: no Claude, no GPU. It records its arguments and answers
 // from "plan" files the test puts in the workshop folder.
 const fs = require('fs');
 const path = require('path');
@@ -18,7 +18,7 @@ const plan = fs.existsSync(planFile) ? JSON.parse(fs.readFileSync(planFile, 'utf
 // Like the real program: a line on stdin means stop.
 if (args.includes('--watch-stdin')) process.stdin.once('data', () => process.exit(3));
 
-say({ stage: 'repair', current: 1, total: 2 });
+say({ stage: 'paint', current: 1, total: 2 });
 setTimeout(() => {
   if (plan.error) {
     say(plan.error);
@@ -30,11 +30,8 @@ setTimeout(() => {
   }
   const out = option('--out');
   fs.mkdirSync(out, { recursive: true });
-  const done = { width: 10, height: 10, seconds: 1, fixes: [], cannotFix: [] };
-  // The offline program paints several pictures.
-  if (args.includes('--private')) done.pictures = 2;
-  const suffixes = done.pictures ? ['-1', '-2'] : [''];
-  for (const suffix of suffixes) {
+  const done = { width: 10, height: 10, seconds: 1, pictures: 2, fixes: [], cannotFix: [] };
+  for (const suffix of ['-1', '-2']) {
     fs.writeFileSync(path.join(out, `result${suffix}.png`), `result${suffix} of ${path.basename(out)}`);
     fs.writeFileSync(path.join(out, `preview${suffix}.jpg`), 'preview');
   }

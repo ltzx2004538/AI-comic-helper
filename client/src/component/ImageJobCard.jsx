@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { imageFileUrl } from '../service/api.js';
-import { errorKey, formatElapsed, isBusy, jobViews, latestDone, latestVersion, listsRepairs, pictureFileName, promptOf, stageText, viewText } from '../service/aiImage.js';
+import { errorKey, formatElapsed, isBusy, jobViews, latestDone, latestVersion, pictureFileName, promptOf, stageText, viewText } from '../service/aiImage.js';
 import { useTranslation } from '../translation/index.jsx';
 import IconButton from './IconButton.jsx';
 import JobPrompt from './JobPrompt.jsx';
 
-// One job: the newest finished picture, what was repaired, and what the job is doing now.
+// One job: the newest finished picture, what could not be repaired, and what the job is doing now.
 export default function ImageJobCard({ job, onExport, onRevise, onRetry, onCancel, onDelete, onShowExport }) {
   const { t } = useTranslation();
   const [view, setView] = useState('result');
@@ -162,7 +162,7 @@ export default function ImageJobCard({ job, onExport, onRevise, onRetry, onCance
 
   // The picture is painted several times; the user picks one.
   function renderPictures() {
-    if (view !== 'result' || !shown || !shown.result.pictures) return null;
+    if (view !== 'result' || !shown) return null;
     const numbers = Array.from({ length: shown.result.pictures }, (_, i) => i + 1);
     return <div className="image-tabs">{numbers.map(renderPictureButton)}</div>;
   }
@@ -183,39 +183,18 @@ export default function ImageJobCard({ job, onExport, onRevise, onRetry, onCance
     );
   }
 
-  function renderFix(fix, i) {
-    let key = 'aiImage.fix.kept';
-    let tone = 'warn';
-    if (fix.changed) key = 'aiImage.fix.partly';
-    if (fix.solved) {
-      key = 'aiImage.fix.solved';
-      tone = 'ok';
-    }
-    let comment = null;
-    if (fix.comment && !fix.solved) comment = <span className="count"> {fix.comment}</span>;
-    return (
-      <li key={i}>
-        <span className={`image-tag ${tone}`}>{t(key)}</span> {fix.part}: {fix.problem}{comment}
-      </li>
-    );
-  }
-
   function renderReport() {
     if (!shown) return null;
-    const { fixes, cannotFix, width, height, seconds } = shown.result;
+    const { cannotFix, width, height, seconds } = shown.result;
     let note = null;
-    let none = null;
     let noFace = null;
     if (shown.result.noFace) noFace = <p className="danger-text">{t('aiImage.job.noFace')}</p>;
     if (shown.note) note = <p className="count">{t('aiImage.job.note', { note: shown.note })}</p>;
-    if (fixes.length === 0 && listsRepairs(job)) none = <p>{t('aiImage.job.noIssues')}</p>;
     return (
       <div className="image-report">
         {note}
         {noFace}
-        {none}
         <ul>
-          {fixes.map(renderFix)}
           {cannotFix.map((text) => (
             <li key={text}><span className="image-tag warn">{t('aiImage.fix.cannot')}</span> {text}</li>
           ))}

@@ -8,7 +8,7 @@
 - **不要读取或打印 `.env` 里的 API key，也不要让用户把 key 发到对话里。** 由用户自己填进 `.env`。
 - 下载任何东西之前，先告诉用户文件名、来源和大小，得到同意再下载。只用下面列出的来源。
 - 不改动系统里已有的 Python、CUDA、显卡驱动和执行策略。缺 Node.js 或 Python 时告诉用户去官网装。
-- 不覆盖已有的 `.env`、`dialogue.json`、`styles.json`、`image/costumes/`、`image/mvp/loras.json`。
+- 不覆盖已有的 `.env`、`dialogue.json`、`styles.json`、`image/costumes/`。
 - 不读取 `AI_IMAGE_PRIVATE_DIR` 指向的文件夹。
 - 某一步失败就停下来，把原始报错告诉用户，不要跳过后说装好了。
 - Windows PowerShell 里用 `npm.cmd` / `npx.cmd`。

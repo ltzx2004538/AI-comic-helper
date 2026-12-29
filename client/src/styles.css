@@ -889,7 +889,6 @@ textarea.text-input { resize: vertical; min-width: 0; font: inherit; }
 .image-report p { margin: 4px 0; }
 .image-report ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .image-tag { font-weight: 600; }
-.image-tag.ok { color: var(--ok); }
 .image-tag.warn { color: var(--warn); }
 .modal.image-revise { width: min(640px, 100%); }
 .image-revise img { width: 100%; max-height: 45vh; object-fit: contain; }

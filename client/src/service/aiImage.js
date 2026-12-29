@@ -3,8 +3,8 @@
 export const PROMPT_MAX = 5000;
 export const NOTE_MAX = 1000;
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
-const ERROR_CODES = ['claude', 'declined', 'badAnswer', 'engine', 'mismatch', 'aspect', 'timeout', 'interrupted', 'declinedLocal', 'badCheck', 'circle', 'circleText', 'noCircle', 'noPaint', 'rules', 'noChecker'];
-const STAGES = ['prepare', 'locate', 'inspect', 'engine', 'repair', 'choose', 'export', 'check', 'lines', 'paint', 'stopping'];
+const ERROR_CODES = ['claude', 'declined', 'engine', 'timeout', 'interrupted', 'declinedLocal', 'badCheck', 'circle', 'circleText', 'noCircle', 'noPaint', 'rules', 'noChecker'];
+const STAGES = ['prepare', 'engine', 'check', 'lines', 'paint', 'stopping'];
 
 // Only a clear "no" blocks the page; when the check itself failed the server still decides.
 export const claudeBlocked = (state) => state === 'missing' || state === 'loggedOut';
@@ -87,17 +87,11 @@ export function imageSpace(offline, developer) {
   return 'offline';
 }
 
-// Only the older program (repair_job.py) lists what it repaired.
-export const listsRepairs = (job) => !job.feature && job.provider === 'claude';
-
 // A reply that was still on its way when the mode was switched must not show pictures kept elsewhere.
 export const jobsOfSpace = (jobs, space) => jobs.filter((job) => job.provider === space);
 
-// kind: 'preview' or 'result'. Versions of the older program hold a single picture without a number.
-export function pictureFileName(version, kind, picture) {
-  const name = `v${version.number}-${kind}`;
-  return version.result.pictures ? `${name}-${picture}` : name;
-}
+// kind: 'preview' or 'result'.
+export const pictureFileName = (version, kind, picture) => `v${version.number}-${kind}-${picture}`;
 
 export const canSubmit = ({ draft, feature = '', objects = {}, prompt = '', parts = [], manual }) => {
   if (feature === 'manual') return Boolean(manual.prompt.trim());
@@ -116,8 +110,8 @@ export const latestVersion = (job) => job.versions.at(-1);
 // The newest finished version, shown while a revision is still running or after it failed.
 export const latestDone = (job) => job.versions.findLast((v) => v.status === 'done') || null;
 
-// What the card can show; a job made from the draft alone has no edited version.
-export const jobViews = (job) => ['result', 'banana', 'draft', 'reference', ...manualViews(job)].filter((name) => name === 'result' || job.files[name]);
+// What the card can show.
+export const jobViews = (job) => ['result', 'draft', 'reference', ...manualViews(job)].filter((name) => name === 'result' || job.files[name]);
 
 const manualViews = (job) => Object.keys(job.files).filter((name) => name.startsWith('image'));
 
