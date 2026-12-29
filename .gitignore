@@ -8,3 +8,37 @@ dialogue.json.*.bak
 .claude/hooks/.no-push
 .claude/settings.local.json
 .claude/hooks/.asked
+styles.json
+
+# git holds code, documents and scripts only. Pictures, models, test data and user data stay on this computer.
+# image/ is closed by default, so a new folder there cannot slip into git; what belongs in git is opened by name.
+/image/*
+!/image/README.md
+!/image/docs/
+!/image/rules/
+!/image/mvp/
+/image/mvp/*
+!/image/mvp/scripts/
+!/image/mvp/models.yaml
+!/image/mvp/local_prompt.txt
+/image/docs/PRD_旧版.md
+/image/docs/隔离步骤.md
+__pycache__/
+*.pyc
+*.log
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.bmp
+*.psd
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.7z
+*.zip
+*.part

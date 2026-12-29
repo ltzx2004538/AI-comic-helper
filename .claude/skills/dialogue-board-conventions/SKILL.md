@@ -14,7 +14,7 @@ server.js                 // 后端入口：Node 原生 http，路由 /api、托
 server/                   // 后端模块：llm.js（OpenAI 兼容接口客户端）、prompt.js（各 AI 模块共用的提示词工具：读 skill、场景台词、人物设定、参考资料、解析 JSON）、refine.js（润色）、translate.js（翻译、批量翻译）、aiLog.js（润色和剧情讨论日志）、chat.js（剧情讨论）、profile.js（从台词参考生成性格档案）、styles.js（读写 styles.json）、trash.js（回收站：删除、恢复位置、彻底删除）、references.js（抓取额外要求里的参考链接）
 .env / .env.example       // LLM 配置（.env 不提交；新增配置项要同步写进 .env.example）
 dialogue.json             // 台词数据（运行时生成，不要手动改结构）
-styles.json               // 润色的三个风格（网页 /styles 页面和 dialogue-refiner skill 共用）
+styles.json               // 用户的三个润色风格，不提交，没有时用 styles.js 的 DEFAULT_STYLES（网页 /styles 页面和 dialogue-refiner skill 共用）
 vite.config.js            // root = client，构建输出到 dist/
 prd/                      // 产品需求文档
 plans/                    // 开发计划：待提交、近期要做、候选功能（做完就勾掉）
@@ -175,7 +175,7 @@ client/
 
 ## 6.1.1 画质增强
 
-- `server/aiImage.js` 管上传、任务队列（一次一个）、版本、导出；真正的修图是仓库外的 `AI_IMAGE_DIR/scripts/repair_job.py`，通过标准输出逐行返回 JSON（`{ stage }`、`{ done }`、`{ error, code }`）。新增 `stage` / `code` 时，`client/src/service/aiImage.js` 和两个翻译文件要同步加。
+- `server/aiImage.js` 管上传、任务队列（一次一个）、版本、导出；真正的修图是 `AI_IMAGE_DIR`（本项目的 `image/mvp`）里的 `scripts/*.py`，通过标准输出逐行返回 JSON（`{ stage }`、`{ done }`、`{ error, code }`）。新增 `stage` / `code` 时，`client/src/service/aiImage.js` 和两个翻译文件要同步加。
 - `aiImage.js` 里有 `CLAUDE` / `OFFLINE` / `DEVELOPER` 三个 space（后两个是离线模式，开发者开关熄灭 / 点亮），函数第一个参数都是 space；离线模式（`/api/ai-image/offline/...` 和 `/developer/...`，跑 `local_job.py`）不能检查或调用 Claude，日志用 `space.log`，不要直接用 `logImage`，任何文件都只能写进该 space 的文件夹（`server/aiImagePrivate.js`），提示词用文件传，不放进命令行参数。
 - 启动子进程只用参数数组，**不经过 shell**；用户写的意见用 `--note=` 传。
 - 离线模式的功能列表 `FEATURES`（前端）和 `LOCAL_FEATURES`（后端）要一致。服装特化在 `CostumeForm`，数据来自 `AI_IMAGE_DIR/../costumes/<id>/costume.json`（`server/aiImageCostumes.js` 只读部件、面和图，其余字段只给 `local_job.py`）；`spot: true` 表示只修绿漆，必须正好一个部件。
@@ -183,7 +183,7 @@ client/
 - 手动修图（`feature: 'manual'`，`ManualForm`，`createManualJob()`，跑 `manual_job.py`）：提示词原样传，不加字；`IMAGES_MAX` / `RATIOS` / `SIZES` 前后端要一致。
 - 任务文件夹 24 小时后由 `server/aiImageClean.js` 删除；新增的时间字段要算进 `lastActivity`，不要碰 `export/`。
 - 日志用 `server/aiImageLog.js` 的 `logImage(event, details)`，只留 24 小时，不要用 `aiLog.js`（那个按条数保留，在仓库的 `logs/`）。
-- 图片、提示词和任务数据都不放进仓库，不写死任何作品、人物或本机路径。
+- 图片、模型、服装设定（`image/costumes/`）、`loras.json`、提示词和任务数据都不提交，不写死任何作品、人物或本机路径。
 - 除 GET 外都检查 `Origin`，只接受本机网页。
 - 测试用 `test/helpers/fakeRepair.js` 代替修图程序，不调用 Claude 和显卡。
 

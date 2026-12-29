@@ -1,6 +1,8 @@
-# AI dialog · Dialogue Board
+# AI-comic-helper
 
-一个在本机运行的台词管理网页，用来写和润色电影化的人物对白。按"作品 → 场景 → 台词"管理，角色由你自己定义。每句台词同时保存中文和英文，可以调用大模型（LLM）润色、翻译，或者讨论剧情、续写台词。
+在本机运行的漫画制作助手，由两部分组成：**台词管理**（Dialogue Board，写和润色人物对白）和**画质增强**（`image/`，用本机显卡修图）。
+
+台词管理按"作品 → 场景 → 台词"管理，角色由你自己定义。每句台词同时保存中文和英文，可以调用大模型（LLM）润色、翻译，或者讨论剧情、续写台词。
 
 ## 功能
 
@@ -36,8 +38,8 @@
 ## 安装
 
 ```bash
-git clone https://github.com/ltzx2004538/AI-dialog.git
-cd AI-dialog
+git clone https://github.com/ltzx2004538/AI-comic-helper.git
+cd AI-comic-helper
 npm install
 ```
 
@@ -118,8 +120,10 @@ npm test
 | 文件 | 内容 |
 | --- | --- |
 | `dialogue.json` | 作品、人物、场景和台词。第一次运行时自动创建，不提交到 Git。旧版文件（人物存在各个场景里）第一次读取时会自动合并成一个作品，原文件备份为 `dialogue.json.before-works.bak` |
-| `styles.json` | 润色的 3 种默认风格 |
+| `styles.json` | 润色的 3 种默认风格，在 `/styles` 页面保存后生成，不提交到 Git；没有时用内置的三种 |
 | `logs/refine.jsonl`、`logs/chat.jsonl` | 最近 100 次 AI 润色 / 剧情讨论的记录，不提交到 Git |
+
+**Git 里只有代码、文档和脚本。** 图片、模型、测试数据和用户数据（包括服装设定 `image/costumes/`、LoRA 列表 `image/mvp/loras.json`）只留在本机。`image/` 默认全部忽略，要进 Git 的位置在 `.gitignore` 里逐个放行。
 
 ## 项目结构
 
@@ -127,10 +131,11 @@ npm test
 server.js          后端入口（Node 原生 http）：/api 接口、托管 dist/、读写 dialogue.json
 server/            LLM 客户端、提示词、润色、翻译、剧情讨论、参考资料抓取、AI 日志
 client/            前端（React + Vite）：page/ 页面、component/ 组件、service/ 请求与工具、translation/ 中英文案
+image/             修图：mvp/scripts/ 程序、rules/ 内容检查规则、docs/ 文档（说明见 image/README.md）
 prd/               产品需求文档
 plans/             开发计划
 test/              测试：api/ 后端接口、client/ 前端、helpers/ 启动服务和假 LLM
-.claude/skills/    dialogue-refiner（润色规则）、dialogue-board-conventions（代码规范）
+.claude/skills/    dialogue-refiner（润色规则）、dialogue-board-conventions（代码规范）、costume-pack（制作服装设定）
 ```
 
 修改代码前请先阅读 `.claude/skills/dialogue-board-conventions/SKILL.md` 里的代码规范；详细的功能说明见 `prd/dialogue-board-prd.md`。

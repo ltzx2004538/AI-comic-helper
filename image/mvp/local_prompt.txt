@@ -1,0 +1,4 @@
+Edit <image1>, a render from a video game. Make it look like a high-quality realistic 3D render.
+Keep every face exactly as in <image1>: same features, same expression, same eye colour, same skin tone. Keep the camera, composition, poses, hands, the design and colours of all clothes, the background and the brightness.
+Make the hair finer, with natural strands in the same colour. Give metal, leather and cloth a more realistic material, without changing their shape.
+Do not add any person or object that is not in <image1>.

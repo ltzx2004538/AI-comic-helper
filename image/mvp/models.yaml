@@ -1,0 +1,9 @@
+workshop:
+  base_path: .
+  diffusion_models: models/diffusion_models
+  text_encoders: models/text_encoders
+  vae: models/vae
+  checkpoints: models/checkpoints
+  loras: |
+    models/loras
+    output/loras

@@ -1,6 +1,6 @@
-# AI dialog
+# AI-comic-helper
 
-本项目用于电影化人物对白的润色，角色由用户自己定义（人物设定见网页里各场景的登场人物）。包含两部分：对话里直接润色台词的 skill，以及本地的台词管理网页 Dialogue Board（写台词、AI 润色、批量翻译、和 AI 讨论剧情）。
+本项目用于电影化人物对白的润色，角色由用户自己定义（人物设定见网页里各场景的登场人物）。包含三部分：对话里直接润色台词的 skill，本地的台词管理网页 Dialogue Board（写台词、AI 润色、批量翻译、和 AI 讨论剧情），以及 `image/` 里的修图程序（网页 `/ai-image` 调用，先读 `image/README.md`）。
 
 ## 通用规则
 
@@ -12,6 +12,9 @@
 - **写新功能（或改已有功能的行为）必须同时写对应的测试**，放在 `test/api/`（后端接口）或 `test/client/`（前端 service、文案）下，`npm.cmd test` 全部通过才算完成。
   - 需要外部 AI 的功能（润色、翻译、剧情讨论、生成性格等）**不调用真实模型**：用 `test/helpers/mockLlm.js` 的假 LLM，它按提示词自动给出假回复，也可以用 `queueReply()` 指定下一次的回复或错误（如 429、格式不对的 JSON），这样测试不花额度。
   - 测试用 `test/helpers/app.js` 的 `startApp()` 启动真实的 `server.js`，数据、风格、日志都放在临时目录，不读真实的 `.env`，不碰 `dialogue.json`。
+
+- **Git 只放代码、文档、脚本**。测试数据、图片、模型、LLM 文件和用户数据（台词、风格、服装设定、LoRA 列表、提示词、任务和结果）只留在本机。`image/` 在 `.gitignore` 里默认全部忽略，要进 Git 的位置逐个放行；提交前看一遍暂存的文件名。
+- 制作或修改服装设定用 `costume-pack` skill。
 
 ## 技术栈
 
@@ -39,8 +42,8 @@
 ## 开发约束
 
 - **密钥**：`.env` 里有真实的 API key，永远不要提交，也不要打印出来。新增配置项写进 `.env.example`（不带真实值）。
-- **不提交的文件**：`.env`、`dialogue.json`（用户的台词，可能含粘贴的剧本）、`logs/`、`dist/`、`node_modules/`，都已在 `.gitignore` 里。
-- **仓库与分支**：GitHub 公开仓库 `ltzx2004538/AI-dialog`。`main` 受保护：其他人只能 fork 后提 PR，需要仓库主人批准才能合并；禁止强制推送和删除分支；仓库主人（管理员）可以直接推送。
+- **不提交的文件**：`.env`、`dialogue.json`（用户的台词，可能含粘贴的剧本）、`styles.json`、`logs/`、`dist/`、`node_modules/`，都已在 `.gitignore` 里。
+- **仓库与分支**：GitHub 公开仓库 `ltzx2004538/AI-comic-helper`。`main` 受保护：其他人只能 fork 后提 PR，需要仓库主人批准才能合并；禁止强制推送和删除分支；仓库主人（管理员）可以直接推送。
 - **推送流程**：改完代码**先问用户是否提交并推送**，用户确认后才提交、推送；不要自己直接推送。
   - 仓库主人本机的 hook（配置在不提交的 `.claude/settings.local.json`，所以不影响 fork 的人）负责提醒和把关：`ask-push.js`（Stop）在有未推送的改动时提醒先问用户，同一批改动只问一次；`test-before-push.js`（PreToolUse）在任何 `git push` 前跑 `npm test`，失败就拦下推送；`no-push-flag.js` 让说了"不要推送 / 先别推 / don't push"的那一轮不再提醒。
   - 提交信息要说明改了什么，结尾加 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`；提交前确认 `.env` 和 key 没有被暂存。

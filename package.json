@@ -1,8 +1,8 @@
 {
-  "name": "ai-dialog",
+  "name": "ai-comic-helper",
   "version": "1.0.0",
   "private": true,
-  "description": "Local web editor for writing and refining bilingual dialogue lines with LLMs",
+  "description": "Local web app for making comics: writes and refines bilingual dialogue with LLMs and repairs pictures",
   "scripts": {
     "start": "vite build && node server.js",
     "server": "node server.js",
